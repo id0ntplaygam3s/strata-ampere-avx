@@ -260,11 +260,10 @@ rebuild the engine and shape packages, rebuild the image, re-point the docs.
 4. **re-point** — rewrites the version facts in AGENTS.md, this guide, the
    README and the seed Dockerfile to the new image, and commits.
 
-Trigger: `workflow_dispatch` — the only trigger that reliably fires on this
-fork — with a `tag` input to sync a specific release and a `force` input to
-rebuild and push even when there is no new tag. A weekly host-side driver
-fires it Mondays 06:30 UTC; the workflow's own `schedule` is declared
-best-effort.
+Trigger: `workflow_dispatch` (the proven path on this fork; the workflow's
+`schedule` is best-effort) with a `tag` input to sync a specific release and a
+`force` input to rebuild and push even when there is no new tag. A weekly
+host-side driver fires it Mondays 06:30 UTC.
 
 The push needs the `DOCKERHUB_TOKEN` repository secret (a Docker Hub access
 token for user `id0ntplaygam3s`); without it the run fails at the push step
