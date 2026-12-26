@@ -38,6 +38,8 @@ def agents(t, app, eng, tag):
              f"  from the upstream image and matches this checkout's app.",
              flags=re.S)
     t = sub1(t, r"\(app [0-9.]+, engine family [0-9.]+;", f"(app {app}, engine family {eng};")
+    # The Releases section's example tag ages like everything else -> re-point it too.
+    t = re.sub(r"\(e\.g\. `v[0-9.]+-eng[0-9.]+`\)", f"(e.g. `v{app}-eng{eng}`)", t)
     return t
 
 
