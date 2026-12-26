@@ -12,7 +12,7 @@
 # step would never run.
 services:
   strata-pascal-avx:
-    image: ${STRATA_IMAGE:-id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79}
+    image: ${STRATA_IMAGE:-id0ntplaygam3s/strata-pascal-avx:latest}
     container_name: strata-pascal-avx
     restart: unless-stopped
     ports:

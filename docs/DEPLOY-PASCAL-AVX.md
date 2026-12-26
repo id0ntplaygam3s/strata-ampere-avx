@@ -231,8 +231,8 @@ before placing them — the image in Docker Hub already has this done for
 
 **3. The image:** lay the packages out under `components/` exactly as they
 sit on the host (`components/engine/<pkg>/`,
-`components/shapes/q4_lite/<pkg>/`), keep `seed-and-exec.sh` next to the
-Dockerfile, and:
+`components/shapes/q4_lite/engine/<pkg>/`), keep `seed-and-exec.sh` next to
+the Dockerfile, and:
 
 ```sh
 cd tools/packaging/seed-image
