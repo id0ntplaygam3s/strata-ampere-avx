@@ -221,7 +221,7 @@ from this repo. Two steps: build the packages, then build the image.
   -DCMAKE_SKIP_BUILD_RPATH=OFF -DCMAKE_INSTALL_RPATH=\$ORIGIN"`), and a
   `SHAPE=q4_lite` build's standalone host package is **not** a floor build —
   the shape must be built with the floor too. Details:
-  [PASCAL-OLDER-CPU.md](../../tools/packaging/PASCAL-OLDER-CPU.md).
+  [PASCAL-OLDER-CPU.md](../tools/packaging/PASCAL-OLDER-CPU.md).
 
 **2. The driver patch (only if your driver is older than 575.51):** the
 packages declare `min_driver` 575.51. On a 550.142 host, patch both
