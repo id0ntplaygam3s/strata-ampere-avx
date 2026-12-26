@@ -9,6 +9,8 @@ engine/bench/micro/*.bin
 engine/bench/micro/*.dll
 engine/bench/micro/*.txt
 *.log
+# Bench results are tracked evidence, not scratch: keep new logs under docs/bench-results visible.
+!docs/bench-results/**/*.log
 build*/
 pack/
 logs/
