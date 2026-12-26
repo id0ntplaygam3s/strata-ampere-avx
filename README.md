@@ -28,8 +28,8 @@
 ## About this fork
 
 [![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/strata-pascal-avx)](https://hub.docker.com/r/id0ntplaygam3s/strata-pascal-avx)
-[![version](https://img.shields.io/github/v/release/id0ntplaygam3s/Strata-avx-sse4.2?label=version)](https://github.com/id0ntplaygam3s/Strata-avx-sse4.2/releases)
-[![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/Strata-avx-sse4.2/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/Strata-avx-sse4.2/actions/workflows/sync-upstream.yml)
+[![version](https://img.shields.io/github/v/release/id0ntplaygam3s/strata-pascal-avx?label=version)](https://github.com/id0ntplaygam3s/strata-pascal-avx/releases)
+[![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/strata-pascal-avx/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/strata-pascal-avx/actions/workflows/sync-upstream.yml)
 
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)

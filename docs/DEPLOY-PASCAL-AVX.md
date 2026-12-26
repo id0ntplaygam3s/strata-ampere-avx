@@ -27,7 +27,7 @@ Three layers, each doing one job:
    `tools/packaging/PASCAL-OLDER-CPU.md`. Everything this kit builds uses
    that recipe **as published** — the floor knobs are native to those build
    scripts, zero recipe edits. Credit where it is due.
-3. **This fork** (`id0ntplaygam3s/Strata-avx-sse4.2`) — the delivery layer
+3. **This fork** (`id0ntplaygam3s/strata-pascal-avx`) — the delivery layer
    the recipe does not cover: a seed Docker image packaging the floor-built
    engine + `q4_lite` shape with `min_driver` patched for older drivers, a
    bind-mount compose, and this guide. The image
