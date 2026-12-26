@@ -126,8 +126,18 @@ curl -s http://127.0.0.1:3070/v1/chat/completions \
 ```
 
 Updating is `docker compose pull && docker compose up -d` - the image
-re-seeds the components mount itself. Full guide:
-[docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md).
+re-seeds the components mount itself (on an update the log names the engine
+swap). Full guide: [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md).
+
+**How updates arrive.** The pipeline badge at the top of this section is
+[sync-upstream.yml](.github/workflows/sync-upstream.yml): when upstream
+Strata ships a new release it merges that tag into this fork, rebuilds the
+engine and shape at the same floors, pushes the rebuilt image under a
+pinned `<app>-eng<engine>` tag and `:latest`, re-points the version facts
+in these docs, and cuts the matching GitHub release. A weekly driver fires
+it, and a manual dispatch with `force` rebuilds on demand. So `:latest`
+moves only when upstream actually ships something - an idle week is a
+no-op, not churn.
 
 ## Models
 

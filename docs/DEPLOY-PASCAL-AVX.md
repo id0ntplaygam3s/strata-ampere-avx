@@ -139,7 +139,10 @@ What the log should show, in order:
 
 1. `[seed] /opt/strata/components empty - seeding custom engine + q4_lite
    shape packages (sm_61 / AVX floor)` — the image installing its own engine
-   into the (empty) components mount. Seconds.
+   into the (empty) components mount. Seconds. On a later image update the
+   same wrapper prints a *replacing* line instead — the mount carries an
+   older engine version and the image's packages go in over it (see
+   [How seeding works](#how-seeding-works)).
 2. The pack build: converting the GGUFs into the ~24 GB Strata pack. Minutes,
    once; it resumes if you interrupt it.
 3. The server coming up on port 8080 inside the container (your `STRATA_PORT`
