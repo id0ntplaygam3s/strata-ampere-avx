@@ -23,6 +23,43 @@ Strata has three parts:
   `START-HERE.bat` or `setup.sh`, is setup from a source checkout, for developers. The release paths are the
   installer and `strata launch`.
 
+## This fork: the Pascal / no-AVX2 disaster-recovery kit
+
+This repo is a fork of Niko1221/Strata (via almirjakubaitis/Strata-avx-sse4.2, MIT) whose one
+addition is a turnkey deploy path for older hardware: NVIDIA Pascal cards (GTX 10 series,
+Tesla P40/P4, Quadro P6000 — compute capability 6.1 / `sm_61`) and x86-64 CPUs without AVX2
+(AVX or SSE4.2 floor). The build recipe (`STRATA_ISA_FLOOR`, `ARCHS=61`) is almirjakubaitis';
+the seed image, compose and guide below are this fork's.
+
+- Guide: [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md) — why, GGUF sourcing
+  (Unsloth `Qwen4-35B-A3B-GGUF` UD-Q4_K_XL), deploy steps, seeding design, from-source rebuild.
+- Seed image `id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79` (Docker Hub, public), built
+  from [tools/packaging/seed-image/](tools/packaging/seed-image): stock app base
+  (`ghcr.io/niko1221/strata:0.2.31-cuda12`) plus a custom engine (`0.1.79`, AVX floor,
+  `sm_61`, `min_driver` patched 575.51 → 550.142) and the `q4_lite` shape, baked at
+  `/opt/strata-seed`. `seed-and-exec.sh` copies them into `/opt/strata/components` on first
+  start **only when that bind mount is empty**, then execs the stock entrypoint. A named
+  volume arrives pre-filled from the image, so the seed never fires for one — keep the
+  components mount a bind mount that starts empty.
+- Compose: [tools/docker/compose/docker-compose.pascal-avx.yml](tools/docker/compose/docker-compose.pascal-avx.yml)
+  (with `.env.example`). Models are mounted read-only, never baked into the image; the
+  ~24 GB pack is built from the GGUFs on first start.
+- CI: [.github/workflows/engine-pascal-old-cpu.yml](.github/workflows/engine-pascal-old-cpu.yml)
+  — manual dispatch, builds four engine packages (avx/none floors × linux/windows, all
+  `sm_61`); artifacts kept 14 days, nothing published from them. The shape package is a local
+  build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
+- Floor/switch documentation shipped inside every tarball:
+  [tools/packaging/PASCAL-OLDER-CPU.md](tools/packaging/PASCAL-OLDER-CPU.md).
+- Version facts: the published engine family is 0.1.74 ([docs/data/release.json](docs/data/release.json));
+  the engine **source tree** is 0.1.79 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
+  is what the fork's custom packages are built as. The seed image's app base (0.2.31) comes
+  from the upstream image and is one release ahead of this checkout's app (0.2.30).
+- Reference verification (docs, not re-run here): GTX 1080, AVX-only 8-core CPU, driver
+  550.142 — chat and vision working, ~39 tok/s decode.
+- Gotcha: the stock `tools/docker/entrypoint.sh` warns "CPU has no AVX2 … may stop with
+  'illegal instruction'" and quotes "575+" drivers even on the seed image, whose engine is a
+  floor build — the warnings are misleading there, the engine is fine.
+
 ## Installing Strata for a user
 
 Follow **[docs/AI_SETUP.md](docs/AI_SETUP.md)**. For a user who wants the desktop app, send them to the installer
@@ -71,6 +108,8 @@ Source setup does not make an unsupported model or backend compatible. Strata's 
   the packages and the update feed: [packaging/README.md](tools/packaging/README.md) and [packaging/UPDATES.md](tools/packaging/UPDATES.md).
 - AMD (HIP) build and validation: [docs/AMD_HIP.md](docs/AMD_HIP.md); multi-GPU: [docs/MULTI_GPU.md](docs/MULTI_GPU.md);
   Mac (Metal): [docs/MAC.md](docs/MAC.md).
+- This fork's Pascal / no-AVX2 kit (seed image, compose, floor builds, driver patch): the
+  "This fork" section above and [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md).
 - Tests: the Terminal and Control tests are in `terminal/tests/terminal` (`python -m pytest terminal/tests/terminal`). The app's UI
   tests run with `npm test` in `app/host`. Setup's own tests run without a GPU or downloads:
   `python tools/test_setup_<name>.py` (for example `terminal/tools/test_setup_amd.py`, `terminal/tools/test_setup_choices.py`).
