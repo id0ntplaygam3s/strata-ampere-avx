@@ -38,9 +38,9 @@ the seed image, compose and guide below are this fork's.
 
 - Guide: [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md) — why, GGUF sourcing
   (Unsloth `Qwen4-35B-A3B-GGUF` UD-Q4_K_XL), deploy steps, seeding design, from-source rebuild.
-- Seed image `id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79` (Docker Hub, public), built
+- Seed image `id0ntplaygam3s/strata-pascal-avx:0.2.44-eng0.1.96` (Docker Hub, public), built
   from [tools/packaging/seed-image/](tools/packaging/seed-image): stock app base
-  (`ghcr.io/niko1221/strata:0.2.31-cuda12`) plus a custom engine (`0.1.79`, AVX floor,
+  (`ghcr.io/niko1221/strata:0.2.44-cuda12`) plus a custom engine (`0.1.96`, AVX floor,
   `sm_61`, `min_driver` patched 575.51 → 550.142) and the `q4_lite` shape, baked at
   `/opt/strata-seed`. `seed-and-exec.sh` makes `/opt/strata/components` match the image's
   engine on every start — an empty mount is seeded, a mount holding a **different** engine
@@ -61,10 +61,10 @@ the seed image, compose and guide below are this fork's.
   driver; `force` input rebuilds without a new tag; `tag` input picks the release.
 - Floor/switch documentation shipped inside every tarball:
   [tools/packaging/PASCAL-OLDER-CPU.md](tools/packaging/PASCAL-OLDER-CPU.md).
-- Version facts: the published engine family is 0.1.74 ([docs/data/release.json](docs/data/release.json));
-  the engine **source tree** is 0.1.79 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
-  is what the fork's custom packages are built as. The seed image's app base (0.2.31) comes
-  from the upstream image and is one release ahead of this checkout's app (0.2.30).
+- Version facts: the published engine family is 0.1.96 ([docs/data/release.json](docs/data/release.json));
+  the engine **source tree** is 0.1.96 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
+  is what the fork's custom packages are built as. The seed image's app base (0.2.44) comes
+  from the upstream image and matches this checkout's app.
 - Reference verification (docs, not re-run here): GTX 1080, AVX-only 8-core CPU, driver
   550.142 — chat and vision working, ~39 tok/s decode.
 - Gotcha: the stock `tools/docker/entrypoint.sh` warns "CPU has no AVX2 … may stop with
@@ -168,7 +168,7 @@ The guides most often needed:
 
 Two surfaces. Upstream's app release history lives in the
 `docs/release-notes-0.2.x.md` pages and [docs/history/](docs/history/); the published versions
-are in [docs/data/release.json](docs/data/release.json) (app 0.2.30, engine family 0.1.74; the
+are in [docs/data/release.json](docs/data/release.json) (app 0.2.44, engine family 0.1.96; the
 fork's source-tree and seed-image versions are in "This fork" above). The
 fork's own GitHub releases are cut by the sync-upstream pipeline — one per
 published seed image, tagged `v<app>-eng<engine>` (e.g. `v0.2.44-eng0.1.96`);

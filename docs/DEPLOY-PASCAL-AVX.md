@@ -63,9 +63,9 @@ driver patch, and the packaging that makes both survivable on a fresh machine.
 
 | | |
 | --- | --- |
-| Image | `id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79` (Docker Hub, public) |
-| Base | `ghcr.io/niko1221/strata:0.2.31-cuda12` (app 0.2.31) |
-| Seeded packages | engine `0.1.79-linux-x86_64-cuda-cuda12` (AVX floor, `sm_61`, ~742 MB) + shape `q4_lite` (~1.4 GB), `min_driver` patched to 550.142 |
+| Image | `id0ntplaygam3s/strata-pascal-avx:0.2.44-eng0.1.96` (Docker Hub, public) |
+| Base | `ghcr.io/niko1221/strata:0.2.44-cuda12` (app 0.2.44) |
+| Seeded packages | engine `0.1.96-linux-x86_64-cuda-cuda12` (AVX floor, `sm_61`, ~742 MB) + shape `q4_lite` (~1.4 GB), `min_driver` patched to 550.142 |
 | Size | ~9.1 GB on disk (base layers + ~2.1 GB of seed) |
 
 The tag pins the **app + engine pair** on purpose: the seed packages are built
@@ -118,7 +118,7 @@ change `MODEL` in `.env` to match what you downloaded.
 
 ```sh
 # 1. the image
-docker pull id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79
+docker pull id0ntplaygam3s/strata-pascal-avx:0.2.44-eng0.1.96
 
 # 2. this repo's compose + env, next to each other
 cp tools/docker/compose/docker-compose.pascal-avx.yml .
