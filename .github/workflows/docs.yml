@@ -70,5 +70,3 @@ jobs:
           name: docs-check
           path: ${{ runner.temp }}/check/*.log
           retention-days: 7
-
-# (push-trigger probe 2026-12-26)

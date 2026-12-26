@@ -1,0 +1,243 @@
+name: sync-upstream
+
+# The fork's maintenance pipeline. Primary trigger is workflow_dispatch: the only
+# trigger PROVEN to fire on this fork (11 days of probes showed push/PR/schedule
+# events dead here while dispatch works). A host-side weekly cron fires
+# `gh workflow run` as the reliable driver; `schedule` is declared best-effort so
+# the repo self-drives if its event wiring ever revives.
+#
+# Four stages:
+#   sync         - fetch Niko1221/Strata, merge the newest un-merged tag into main
+#                  (tools/sync-merge.py: scripted conflict policy), push; compute
+#                  the version facts.
+#   build-packages - build the AVX-floor engine + q4_lite shape, gate, package a
+#                  seed context (components/ laid out as on the host, min_driver
+#                  patched), upload it.
+#   seed-image   - docker build the seed image from that context, push the pinned
+#                  tag + :latest to Docker Hub.
+#   re-point     - rewrite the seed tag / base / engine versions in AGENTS.md,
+#                  README.md, docs/DEPLOY-PASCAL-AVX.md and the seed Dockerfile
+#                  (tools/sync-repoint.py), commit + push.
+#
+# `force` rebuilds + pushes + re-points even when there is no new upstream tag
+# (first run, or a manual image rebuild). Without it, a no-op sync stops after
+# the sync job.
+#
+# Branch protection: main's required_linear_history is OFF (turned off
+# 2026-12-26, everything else unchanged). This pipeline pushes upstream merge
+# commits by design, and GITHUB_TOKEN cannot toggle protection anyway, so there
+# is no protection cycle here - the bot pushes merge commits directly.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upstream tag to sync (vX.Y.Z). Empty = newest un-merged tag."
+        required: false
+        type: string
+      force:
+        description: "Rebuild + push + re-point even with no new upstream tag."
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC - best effort on this fork
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  HUB_REPO: id0ntplaygam3s/strata-pascal-avx
+  BASE_REPO: ghcr.io/niko1221/strata
+
+jobs:
+  sync:
+    name: sync upstream tag into main
+    runs-on: ubuntu-24.04
+    outputs:
+      synced: ${{ steps.merge.outputs.synced }}
+      app_version: ${{ steps.facts.outputs.app_version }}
+      engine_version: ${{ steps.facts.outputs.engine_version }}
+      package: ${{ steps.facts.outputs.package }}
+      image: ${{ steps.facts.outputs.image }}
+      base: ${{ steps.facts.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/Niko1221/Strata.git || true
+          git fetch upstream --tags --quiet
+          git fetch upstream main --quiet || true
+
+      - name: Resolve target tag
+        id: target
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            # Newest tag NOT already merged into main.
+            TAG=$(git tag --no-merged origin/main 'v*' --sort=-v:refname | head -1)
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ]; then echo "synced=true" >> "$GITHUB_OUTPUT"; else echo "synced=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Merge the tag (scripted conflict policy)
+        id: merge
+        if: steps.target.outputs.synced == 'true'
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BEFORE=$(git rev-parse HEAD)
+          python3 tools/sync-merge.py "${{ steps.target.outputs.tag }}"
+          AFTER=$(git rev-parse HEAD)
+          echo "synced=true" >> "$GITHUB_OUTPUT"
+          # merged=true only when the merge produced a commit (an already-merged
+          # tag is a no-op: no push, but the build still runs for that version).
+          if [ "$BEFORE" != "$AFTER" ]; then echo "merged=true" >> "$GITHUB_OUTPUT"; else echo "merged=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Push merged main
+        if: steps.merge.outputs.merged == 'true'
+        run: git push origin main
+
+      - name: Compute version facts
+        id: facts
+        run: |
+          set -eu
+          APP=$(python3 -c "import json;print(json.load(open('app/host/package.json'))['version'])")
+          ENG=$(sed -n 's/^[[:space:]]*project([^)]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' engine/CMakeLists.txt | head -1)
+          PKG="${ENG}-linux-x86_64-cuda-cuda12"
+          IMAGE="${HUB_REPO}:${APP}-eng${ENG}"
+          BASE="${BASE_REPO}:${APP}-cuda12"
+          { echo "app_version=$APP"; echo "engine_version=$ENG"; echo "package=$PKG"; echo "image=$IMAGE"; echo "base=$BASE"; } >> "$GITHUB_OUTPUT"
+
+  build-packages:
+    name: build engine + shape packages
+    needs: sync
+    if: needs.sync.outputs.synced == 'true' || github.event.inputs.force == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 600
+    container: nvidia/cuda:12.9.1-devel-ubuntu24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install build deps
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            build-essential git ca-certificates cmake ninja-build binutils python3
+
+      - name: Build engine package (AVX floor, sm_61)
+        env:
+          VARIANT: cuda12
+          ARCHS: "61"
+          STRATA_ISA_FLOOR: avx
+        run: sh tools/packaging/build_cuda_linux.sh
+
+      - name: Build q4_lite shape package (same floor)
+        env:
+          VARIANT: cuda12
+          ARCHS: "61"
+          STRATA_ISA_FLOOR: avx
+          SHAPE: q4_lite
+          OUT: out-engine-cuda12-avx-shape
+          BUILD: build-cuda12-avx-shape
+        run: sh tools/packaging/build_cuda_linux.sh
+
+      - name: Gates
+        run: |
+          python3 tools/test_seed_image.py
+          python3 tools/check --only docs
+
+      - name: Assemble seed context + patch min_driver
+        run: |
+          set -eu
+          ver="${{ needs.sync.outputs.engine_version }}"
+          pkg="${ver}-linux-x86_64-cuda-cuda12"
+          rm -rf seed-ctx
+          mkdir -p seed-ctx/components/engine seed-ctx/components/shapes/q4_lite/engine
+          cp -a "out-engine-cuda12-avx/$pkg"     seed-ctx/components/engine/
+          cp -a "out-engine-cuda12-avx-shape/$pkg" seed-ctx/components/shapes/q4_lite/engine/
+          for j in "seed-ctx/components/engine/$pkg/engine-component.json" \
+                   "seed-ctx/components/shapes/q4_lite/engine/$pkg/engine-component.json"; do
+            sed -i 's/"nvidia": "575.51"/"nvidia": "550.142"/' "$j"
+            grep -q '"nvidia": "550.142"' "$j" || { echo "::error::min_driver patch failed: $j"; exit 1; }
+          done
+          cp tools/packaging/seed-image/seed-and-exec.sh seed-ctx/
+          cp tools/packaging/seed-image/Dockerfile seed-ctx/
+          du -sh seed-ctx
+
+      - name: Upload seed context
+        uses: actions/upload-artifact@v4
+        with:
+          name: seed-ctx
+          path: seed-ctx
+          retention-days: 1
+
+  seed-image:
+    name: build + push seed image
+    needs: [sync, build-packages]
+    if: needs.sync.outputs.synced == 'true' || github.event.inputs.force == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download seed context
+        uses: actions/download-artifact@v4
+        with:
+          name: seed-ctx
+          path: seed-ctx
+
+      - name: Docker build + push
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -eu
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          image="${{ needs.sync.outputs.image }}"
+          base="${{ needs.sync.outputs.base }}"
+          hub="${HUB_REPO}"
+          docker build -f seed-ctx/Dockerfile \
+            --build-arg BASE_IMAGE="$base" \
+            -t "$image" -t "$hub:latest" \
+            seed-ctx
+          docker push "$image"
+          docker push "$hub:latest"
+
+  re-point:
+    name: re-point docs to the new image
+    needs: [sync, seed-image]
+    if: needs.seed-image.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update version facts
+        env:
+          APP_V: ${{ needs.sync.outputs.app_version }}
+          ENG_V: ${{ needs.sync.outputs.engine_version }}
+        run: python3 tools/sync-repoint.py
+
+      - name: Commit + push
+        env:
+          APP_V: ${{ needs.sync.outputs.app_version }}
+          ENG_V: ${{ needs.sync.outputs.engine_version }}
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "no doc changes - nothing to re-point"; exit 0; }
+          git commit -m "deploy: re-point seed image to ${APP_V}-eng${ENG_V}"
+          git push origin main
