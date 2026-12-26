@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for tools/packaging/seed-image/seed-and-exec.sh, the seed image's
-wrapper: empty components mount -> the custom packages are seeded; populated
--> left as is; and the exec line hands tini the stock entrypoint plus the
+wrapper: it reconciles the components mount with the engine the image carries.
+Empty mount -> the custom packages are seeded; a mount already holding that
+engine version -> left alone; a mount holding a DIFFERENT version -> engine +
+shape replaced. The exec line hands tini the stock entrypoint plus the
 container's args.  No docker, no GPU, no image: the script is run with the
 path overrides it documents (STRATA_SEED_PACKAGES / STRATA_SEED_DEST /
 STRATA_SEED_ENTRYPOINT) and stub tini / entrypoint scripts on PATH.
@@ -44,12 +46,18 @@ class SeedAndExec(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="seed-image-test-"))
         self.script = SCRIPT
         self.assertTrue(self.script.is_file(), "missing %s" % self.script)
-        # fake package tree the image would carry at /opt/strata-seed
+        # fake package tree the image would carry at /opt/strata-seed, laid out
+        # exactly as the Dockerfile's COPY components/ puts it: the engine
+        # package under engine/<pkg>/ and the q4_lite shape under
+        # shapes/q4_lite/engine/<pkg>/. The <pkg> name carries the version.
         self.seed = self.tmp / "strata-seed"
-        (self.seed / "strata-engine-0.1.79-linux-x86_64-cuda-cuda12").mkdir(parents=True)
-        (self.seed / "strata-engine-0.1.79-linux-x86_64-cuda-cuda12" / "payload").write_text("engine")
-        (self.seed / "strata-q4-lite-0.1.79").mkdir()
-        (self.seed / "strata-q4-lite-0.1.79" / "payload").write_text("shape")
+        self.seed_engine = "0.1.96-linux-x86_64-cuda-cuda12"
+        eng = self.seed / "engine" / self.seed_engine
+        eng.mkdir(parents=True)
+        (eng / "payload").write_text("engine")
+        shape = self.seed / "shapes" / "q4_lite" / "engine" / self.seed_engine
+        shape.mkdir(parents=True)
+        (shape / "payload").write_text("shape")
         # stubs the script execs: tini logs its argv, the entrypoint logs its
         self.bindir = self.tmp / "bin"
         self.bindir.mkdir()
@@ -81,26 +89,52 @@ class SeedAndExec(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[seed]", r.stdout)
         self.assertIn("empty - seeding", r.stdout)
-        # every package copied, contents intact
-        self.assertEqual((self.dest / "strata-engine-0.1.79-linux-x86_64-cuda-cuda12" / "payload").read_text(), "engine")
-        self.assertEqual((self.dest / "strata-q4-lite-0.1.79" / "payload").read_text(), "shape")
+        # every package copied, contents intact, in the real components layout
+        self.assertEqual((self.dest / "engine" / self.seed_engine / "payload").read_text(), "engine")
+        self.assertEqual((self.dest / "shapes" / "q4_lite" / "engine" / self.seed_engine / "payload").read_text(), "shape")
 
     def test_missing_dest_is_created_then_seeded(self):
         # the mount point may not exist yet when the script runs
         r = self.run_script("run")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(self.dest.is_dir())
-        self.assertEqual((self.dest / "strata-q4-lite-0.1.79" / "payload").read_text(), "shape")
+        self.assertEqual((self.dest / "shapes" / "q4_lite" / "engine" / self.seed_engine / "payload").read_text(), "shape")
 
-    def test_populated_dest_is_left_as_is(self):
-        self.dest.mkdir()
-        (self.dest / "stock-package").write_text("from the image")
+    def test_current_dest_is_left_as_is(self):
+        # the mount already carries the image's engine version: nothing changes,
+        # so a restart must not re-copy (a sentinel inside proves it)
+        eng = self.dest / "engine" / self.seed_engine
+        eng.mkdir(parents=True)
+        (eng / "sentinel").write_text("untouched")
         r = self.run_script("run")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("already populated", r.stdout)
-        self.assertEqual((self.dest / "stock-package").read_text(), "from the image")
-        self.assertFalse((self.dest / "strata-q4-lite-0.1.79").exists(),
-                         "seeded packages must not appear next to a populated mount")
+        self.assertIn("already carries", r.stdout)
+        self.assertEqual((eng / "sentinel").read_text(), "untouched",
+                         "a current mount must not be rewritten")
+
+    def test_stale_dest_is_replaced(self):
+        # the mount holds an OLDER engine than the image's: it is swapped out
+        old = "0.1.79-linux-x86_64-cuda-cuda12"
+        (self.dest / "engine" / old).mkdir(parents=True)
+        (self.dest / "engine" / old / "payload").write_text("old engine")
+        (self.dest / "shapes" / "q4_lite" / "engine" / old).mkdir(parents=True)
+        r = self.run_script("run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("replacing", r.stdout)
+        self.assertFalse((self.dest / "engine" / old).exists(),
+                         "the stale engine must be removed")
+        self.assertEqual((self.dest / "engine" / self.seed_engine / "payload").read_text(), "engine")
+        self.assertEqual((self.dest / "shapes" / "q4_lite" / "engine" / self.seed_engine / "payload").read_text(), "shape")
+
+    def test_foreign_files_survive_a_replace(self):
+        # anything else in the mount is not the seed's to delete
+        (self.dest / "engine" / "0.1.79-linux-x86_64-cuda-cuda12").mkdir(parents=True)
+        (self.dest / "notes.txt").write_text("mine")
+        r = self.run_script("run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.dest / "notes.txt").read_text(), "mine",
+                         "non-engine files must survive a replace")
+        self.assertTrue((self.dest / "engine" / self.seed_engine).is_dir())
 
     def test_exec_passes_tini_entrypoint_and_args(self):
         r = self.run_script("run", "--no-tui", "--port", "8080")

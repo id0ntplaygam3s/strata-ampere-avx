@@ -153,7 +153,8 @@ and the engine starts anyway. (The driver line quoting "575+ for cuda12" only
 appears on the failure path; the seeded packages accept 550.142 or newer.)
 
 The components mount being a **bind mount that starts empty** is what makes
-step 1 happen — see [How seeding works](#how-seeding-works) before changing it.
+step 1 happen, and the same wrapper keeps it current on every later image
+update — see [How seeding works](#how-seeding-works) before changing it.
 
 The compose default binds the port to `0.0.0.0`, so the server is reachable
 from your network (the reference machine serves its LAN on 3070). Set
@@ -184,21 +185,27 @@ The stock image's entrypoint expects engine packages at
 
 - keeps the custom packages at **`/opt/strata-seed`** — a path no mount
   shadows, so they survive in the image layers;
-- replaces the entrypoint with `seed-and-exec.sh`: if the components mount is
-  empty, copy the seed in; otherwise leave whatever is there alone; then
-  `exec tini -- /opt/strata/entrypoint.sh "$@"` — stock behaviour from there
-  on (pack build, tuning, server).
+- replaces the entrypoint with `seed-and-exec.sh`: it makes the components
+  mount match the engine the image carries. An empty mount gets the seed
+  copied in; a mount holding a *different* engine version has its engine and
+  shape replaced with the image's; a mount that already holds this version is
+  left exactly as it is. Then it `exec`s `tini -- /opt/strata/entrypoint.sh
+  "$@"` — stock behaviour from there on (pack build, tuning, server).
+
+So updating the image is just `docker compose pull && docker compose up -d`:
+on the next start the wrapper sees the mount carries an older engine and swaps
+in the new one. You never clean the components directory by hand.
 
 Two consequences worth knowing:
 
 - **Named volumes do not work for components.** Docker pre-fills a fresh named
   volume from the image's own `/opt/strata/components` (the stock packages),
-  so the "is it empty?" check never fires and the custom engine is never
-  seeded. Bind mounts start empty, which is exactly what we want.
-- **Re-seeding is a one-shot.** If you later wipe the components mount and
-  want the seed again, that is fine — empty means seed. But if the mount
-  holds the *stock* packages (wrong image, old state), the seed script leaves
-  them; clear the directory yourself.
+  so the version check never matches the custom engine and it is never seeded.
+  Bind mounts start empty, which is exactly what we want.
+- **The comparison is on the engine package directory** — its name carries the
+  engine version (e.g. `0.1.96-linux-x86_64-cuda-cuda12`). A mount holding
+  anything other than the image's exact engine version is replaced; anything
+  else you keep in that directory is left alone.
 
 ## Rebuild it yourself
 

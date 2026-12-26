@@ -42,10 +42,11 @@ the seed image, compose and guide below are this fork's.
   from [tools/packaging/seed-image/](tools/packaging/seed-image): stock app base
   (`ghcr.io/niko1221/strata:0.2.31-cuda12`) plus a custom engine (`0.1.79`, AVX floor,
   `sm_61`, `min_driver` patched 575.51 → 550.142) and the `q4_lite` shape, baked at
-  `/opt/strata-seed`. `seed-and-exec.sh` copies them into `/opt/strata/components` on first
-  start **only when that bind mount is empty**, then execs the stock entrypoint. A named
-  volume arrives pre-filled from the image, so the seed never fires for one — keep the
-  components mount a bind mount that starts empty.
+  `/opt/strata-seed`. `seed-and-exec.sh` makes `/opt/strata/components` match the image's
+  engine on every start — an empty mount is seeded, a mount holding a **different** engine
+  version has it replaced, the same version is left alone — then execs the stock entrypoint,
+  so an image update is just `pull && up -d` with no manual cleaning. A named volume arrives
+  pre-filled from the image and never matches, so keep the components mount a bind mount.
 - Compose: [tools/docker/compose/docker-compose.pascal-avx.yml](tools/docker/compose/docker-compose.pascal-avx.yml)
   (with `.env.example`). Models are mounted read-only, never baked into the image; the
   ~24 GB pack is built from the GGUFs on first start.
