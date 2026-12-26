@@ -53,6 +53,11 @@ the seed image, compose and guide below are this fork's.
   — manual dispatch, builds four engine packages (avx/none floors × linux/windows, all
   `sm_61`); artifacts kept 14 days, nothing published from them. The shape package is a local
   build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
+- Maintenance: [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)
+  — merges the newest upstream tag into main, rebuilds the floor engine + shape, pushes the
+  seed image (pinned `<app>-eng<engine>` tag + `:latest`) and re-points the version facts in
+  the docs. Manual dispatch (the only proven trigger here) plus a weekly host-side driver;
+  `force` input rebuilds without a new tag; `tag` input picks the release.
 - Floor/switch documentation shipped inside every tarball:
   [tools/packaging/PASCAL-OLDER-CPU.md](tools/packaging/PASCAL-OLDER-CPU.md).
 - Version facts: the published engine family is 0.1.74 ([docs/data/release.json](docs/data/release.json));

@@ -241,6 +241,38 @@ docker build -t <you>/strata-pascal-avx:<app>-eng<engine> .
 
 Then point `STRATA_IMAGE` in `.env` at your tag.
 
+## Keeping it up to date
+
+The fork trails upstream Strata on purpose (the floor build and the driver
+patch are fork-only), so an update means: merge the new upstream release,
+rebuild the engine and shape packages, rebuild the image, re-point the docs.
+`.github/workflows/sync-upstream.yml` does all of it:
+
+1. **sync** — finds the newest upstream tag not yet merged into `main` and
+   merges it with a scripted conflict policy (`tools/sync-merge.py`), then
+   pushes. No new tag means a cheap no-op.
+2. **build-packages** — rebuilds the engine (`STRATA_ISA_FLOOR=avx`,
+   `ARCHS=61`) and the `q4_lite` shape with the same floor, patches
+   `min_driver` down to 550.142, runs the seed-image tests and the docs
+   checks, and uploads the assembled seed context.
+3. **seed-image** — builds the image from that context and pushes the pinned
+   `<app>-eng<engine>` tag plus the moving `:latest` to Docker Hub.
+4. **re-point** — rewrites the version facts in AGENTS.md, this guide, the
+   README and the seed Dockerfile to the new image, and commits.
+
+Trigger: `workflow_dispatch` — the only trigger that reliably fires on this
+fork — with a `tag` input to sync a specific release and a `force` input to
+rebuild and push even when there is no new tag. A weekly host-side driver
+fires it Mondays 06:30 UTC; the workflow's own `schedule` is declared
+best-effort.
+
+The push needs the `DOCKERHUB_TOKEN` repository secret (a Docker Hub access
+token for user `id0ntplaygam3s`); without it the run fails at the push step
+and everything before it still passes.
+
+Rollback: the previous `<app>-eng<engine>` tag stays on Docker Hub, and the
+sync merge is one `git revert` (or a reset) away.
+
 ## More reading
 
 - [OLDER_GPUS.md](OLDER_GPUS.md) — what Pascal/Volta changes inside the engine
