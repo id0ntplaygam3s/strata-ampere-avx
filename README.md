@@ -75,9 +75,12 @@ almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) → this fork
 (Pascal/AVX seed kit). Verified live on the reference machine (GTX 1080,
 AVX-only CPU, driver 550.142): chat and vision, ~39 tok/s decode.
 
-**Quick start.** Needs a Linux box with Docker, the compose plugin and the
+**Quick start.** This is how to run Strata on older hardware; which model
+you run is a `.env` setting - the example below uses the compose default,
+Qwen4-35B-A3B. Needs a Linux box with Docker, the compose plugin and the
 NVIDIA Container Toolkit, a Pascal-or-newer card on driver 550.142+, and
-~70 GB of free disk.
+enough free disk for the image, the GGUFs and the data pack (~70 GB for
+the default model).
 
 ```bash
 # 1. the image
@@ -88,23 +91,30 @@ git clone https://github.com/id0ntplaygam3s/strata-pascal-avx.git
 cd strata-pascal-avx
 cp tools/docker/compose/docker-compose.pascal-avx.yml .
 cp tools/docker/compose/.env.example .env
-$EDITOR .env        # API_KEY (openssl rand -hex 24), STRATA_PORT, folder paths
+$EDITOR .env        # API_KEY (openssl rand -hex 24), STRATA_PORT, folder
+                    # paths - and FAMILY / MODEL to choose your model
 
-# 3. the model files (pip install -U huggingface_hub)
+# 3. the model files: one folder of GGUFs, mounted read-only. Example
+#    (the compose default; pip install -U huggingface_hub):
 hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*" \
   --local-dir models/qwen4
 # they land in models/qwen4/UD-Q4_K_XL/ - either set
 # STRATA_MODELS_DIR=./models/qwen4/UD-Q4_K_XL in .env, or move the
 # .gguf files flat into models/qwen4/
+#
+# Any other family works the same way: download that family's files,
+# set FAMILY + MODEL in .env. The Models section below lists them; the
+# deploy guide has sourcing tables and sizes.
 
 # 4. up - the first start seeds the components mount, then converts the
-#    GGUFs into the ~24 GB pack: minutes, once, resumable
+#    GGUFs into the Strata data pack: minutes, once, resumable
 docker compose -f docker-compose.pascal-avx.yml up -d
 docker compose -f docker-compose.pascal-avx.yml logs -f
 ```
 
-Then check it works (qwen4 is a reasoning model - ask for >= 2000 tokens
-or it "thinks" the whole budget and answers nothing):
+Then check it works with your model's id (qwen4 is a reasoning model -
+ask for >= 2000 tokens or it "thinks" the whole budget and answers
+nothing):
 
 ```bash
 curl -s http://127.0.0.1:3070/v1/chat/completions \
