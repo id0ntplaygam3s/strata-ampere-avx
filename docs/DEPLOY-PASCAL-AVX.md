@@ -145,8 +145,20 @@ What the log should show, in order:
 3. The server coming up on port 8080 inside the container (your `STRATA_PORT`
    outside).
 
+One of the lines in between is a stock warning that does not apply here: on an
+AVX-only host the entrypoint prints "This computer's CPU has no AVX2. The
+engine is built for CPUs with AVX2 and may stop with 'illegal instruction'."
+The seeded engine IS a floor build, so on this image the warning is expected
+and the engine starts anyway. (The driver line quoting "575+ for cuda12" only
+appears on the failure path; the seeded packages accept 550.142 or newer.)
+
 The components mount being a **bind mount that starts empty** is what makes
 step 1 happen — see [How seeding works](#how-seeding-works) before changing it.
+
+The compose default binds the port to `0.0.0.0`, so the server is reachable
+from your network (the reference machine serves its LAN on 3070). Set
+`STRATA_BIND=127.0.0.1` in `.env` to keep it on this computer only; with
+`0.0.0.0`, keep the real `API_KEY` from step 3.
 
 ## Check it works
 
