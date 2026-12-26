@@ -121,6 +121,45 @@ Source setup does not make an unsupported model or backend compatible. Strata's 
 - Keep the docs' style: plain words, short sentences, written for non-technical users first. Give measured numbers
   with what they were measured on. Make no claim without a measurement.
 
+## Where the docs live
+
+**[docs/README.md](docs/README.md)** is the index: task-first tables ("I want to…"), the hardware
+table and the "Writing a guide page" shape rules. Route through it instead of guessing a page.
+The guides most often needed:
+
+| Question | Page |
+| --- | --- |
+| Install, update, first run | [docs/INSTALL.md](docs/INSTALL.md) |
+| Models, quantizations, memory fit | [docs/MODELS.md](docs/MODELS.md) |
+| Model availability, APIs, hardware limits | [docs/AI_REFERENCE.md](docs/AI_REFERENCE.md) |
+| This fork's Pascal / no-AVX2 kit | [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md) |
+| Engine internals and every measured number | [docs/DETAILS.md](docs/DETAILS.md) |
+| Terminal, launch flags, connecting apps | [docs/TERMINAL.md](docs/TERMINAL.md), [docs/TERMINAL_LAUNCH.md](docs/TERMINAL_LAUNCH.md) |
+| Docker and compose | [docs/DOCKER.md](docs/DOCKER.md) |
+| Install or startup problems | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
+| Privacy, downloads, network access | [docs/SAFETY.md](docs/SAFETY.md) |
+
+## Commit rules
+
+- Subject shape: `<area>: <what>`, imperative, 72 characters or fewer. The area is the component
+  (`docs:`, `tests:`, `ci:`, `build:`, `deploy:`, `packaging:`, `benchmark:`) or the release
+  version for a shipped change (for example `0.2.25 version stamp: …`).
+- Keep the pull-request suffix `(#NN)` when a commit closes a pull request.
+- No test narration, counts, branch hashes, machine names, IPs or hostnames in a subject. The
+  detail belongs in the body.
+- Pull request and issue titles differ: they start with a bracket area (`[Engine]`, `[GUI]`,
+  `[TUI]`, `[Benchmark]`, `[Docs]`, `[Other]`), enforced by
+  [.github/workflows/title-area.yml](.github/workflows/title-area.yml). Commits use the colon
+  style; titles use the bracket style.
+
+## Releases
+
+This fork has no GitHub releases and no tags. Release history lives in the
+`docs/release-notes-0.2.x.md` pages and [docs/history/](docs/history/); the published versions
+are in [docs/data/release.json](docs/data/release.json) (app 0.2.30, engine family 0.1.74; the
+fork's source-tree and seed-image versions are in "This fork" above). A CHANGELOG is skipped
+while there are no releases; add one if releases start.
+
 ## Contributing a change or report
 
 The rules are in **[CONTRIBUTING.md](.github/CONTRIBUTING.md)**. Read it before you open an issue or a pull request, and
@@ -141,3 +180,16 @@ follow it whether a person or an agent writes the text. The short version:
   [docs/COMMUNITY_BENCHMARKS.md](docs/COMMUNITY_BENCHMARKS.md), compare against a same-day run of the build you are
   testing, and say what you did not test.
 - Open test requests and the hardware that is wanted are listed in [docs/TEST_REQUESTS.md](docs/TEST_REQUESTS.md).
+
+## Hard rules
+
+- Before a merge run the whole check, not the folder you changed: `python tools/check`. Running
+  only one folder let a red check through for weeks.
+- Make no claim without a measurement. Give measured numbers with what they were measured on.
+  Never submit measurements, logs or reproduction steps you did not produce; mark a finding
+  from reading code as unconfirmed static analysis.
+- Build every backend a file touches (CUDA, HIP, SYCL) before asking for review.
+- Change a default only where you measured it faster, and show the numbers.
+- Keep the server on `127.0.0.1` unless the user asks for more.
+- A new feature is opt-in; the default path stays byte-identical to the last release.
+- Keep the docs' style: plain words, short sentences, written for non-technical users first.
