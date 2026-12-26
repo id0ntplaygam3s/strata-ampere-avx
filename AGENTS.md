@@ -56,9 +56,9 @@ the seed image, compose and guide below are this fork's.
   build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
 - Maintenance: [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)
   — merges the newest upstream tag into main, rebuilds the floor engine + shape, pushes the
-  seed image (pinned `<app>-eng<engine>` tag + `:latest`) and re-points the version facts in
-  the docs. Manual dispatch plus a weekly host-side driver; `force` input rebuilds without a
-  new tag; `tag` input picks the release.
+  seed image (pinned `<app>-eng<engine>` tag + `:latest`), cuts the matching GitHub release
+  and re-points the version facts in the docs. Manual dispatch plus a weekly host-side
+  driver; `force` input rebuilds without a new tag; `tag` input picks the release.
 - Floor/switch documentation shipped inside every tarball:
   [tools/packaging/PASCAL-OLDER-CPU.md](tools/packaging/PASCAL-OLDER-CPU.md).
 - Version facts: the published engine family is 0.1.74 ([docs/data/release.json](docs/data/release.json));
@@ -166,11 +166,13 @@ The guides most often needed:
 
 ## Releases
 
-This fork has no GitHub releases and no tags. Release history lives in the
+Two surfaces. Upstream's app release history lives in the
 `docs/release-notes-0.2.x.md` pages and [docs/history/](docs/history/); the published versions
 are in [docs/data/release.json](docs/data/release.json) (app 0.2.30, engine family 0.1.74; the
-fork's source-tree and seed-image versions are in "This fork" above). A CHANGELOG is skipped
-while there are no releases; add one if releases start.
+fork's source-tree and seed-image versions are in "This fork" above). The
+fork's own GitHub releases are cut by the sync-upstream pipeline — one per
+published seed image, tagged `v<app>-eng<engine>` (e.g. `v0.2.44-eng0.1.96`);
+the release notes are the fork's changelog, so there is no separate CHANGELOG.
 
 ## Contributing a change or report
 

@@ -6,7 +6,7 @@ name: sync-upstream
 # `gh workflow run` as the reliable driver; `schedule` is declared best-effort so
 # the repo self-drives if its event wiring ever revives.
 #
-# Four stages:
+# Five stages:
 #   sync         - fetch Niko1221/Strata, merge the newest un-merged tag into main
 #                  (tools/sync-merge.py: scripted conflict policy), push; compute
 #                  the version facts.
@@ -18,6 +18,8 @@ name: sync-upstream
 #   re-point     - rewrite the seed tag / base / engine versions in AGENTS.md,
 #                  README.md, docs/DEPLOY-PASCAL-AVX.md and the seed Dockerfile
 #                  (tools/sync-repoint.py), commit + push.
+#   release      - cut the GitHub release v<app>-eng<engine> for the image just
+#                  pushed, so the update is visible on GitHub as well as Hub.
 #
 # `force` rebuilds + pushes + re-points even when there is no new upstream tag
 # (first run, or a manual image rebuild). Without it, a no-op sync stops after
@@ -60,6 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       synced: ${{ steps.merge.outputs.synced }}
+      tag: ${{ steps.target.outputs.tag }}
       app_version: ${{ steps.facts.outputs.app_version }}
       engine_version: ${{ steps.facts.outputs.engine_version }}
       package: ${{ steps.facts.outputs.package }}
@@ -244,3 +247,39 @@ jobs:
           git diff --cached --quiet && { echo "no doc changes - nothing to re-point"; exit 0; }
           git commit -m "deploy: re-point seed image to ${APP_V}-eng${ENG_V}"
           git push origin main
+
+  release:
+    name: cut the GitHub release
+    needs: [sync, seed-image, re-point]
+    if: needs.re-point.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Create or refresh the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_V: ${{ needs.sync.outputs.app_version }}
+          ENG_V: ${{ needs.sync.outputs.engine_version }}
+          SYNCED_TAG: ${{ needs.sync.outputs.tag }}
+        run: |
+          set -eu
+          TAG="v${APP_V}-eng${ENG_V}"
+          TITLE="Strata ${APP_V} / engine ${ENG_V} - Pascal/AVX seed image"
+          {
+            echo "Seed image for older NVIDIA hardware (Pascal, sm_61) and CPUs without AVX2."
+            echo ""
+            echo "- Docker Hub: \`id0ntplaygam3s/strata-pascal-avx:${APP_V}-eng${ENG_V}\` (also tagged \`:latest\`)"
+            echo "- App ${APP_V} (base \`ghcr.io/niko1221/strata:${APP_V}-cuda12\`) + engine ${ENG_V} (AVX floor, sm_61, min_driver 550.142) + the q4_lite shape"
+            if [ -n "${SYNCED_TAG}" ]; then
+              echo "- Synced upstream Strata ${SYNCED_TAG}"
+            fi
+            echo "- Deploy guide: \`docs/DEPLOY-PASCAL-AVX.md\`. The image self-seeds its engine on start, so an update is just \`docker compose pull && docker compose up -d\`."
+          } > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md
+          fi
