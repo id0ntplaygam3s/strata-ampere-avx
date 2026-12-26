@@ -26,5 +26,8 @@ Placeholders below are not test results: replace them with what you observed, or
 **Not run:**
 <!-- check, why, and what stays unverified (for example CUDA, HIP, SYCL or Metal builds you could not do) -->
 
+## Docs
+<!-- Which guide pages changed, or "none". If config, the API or the UI changed, a guide says so. -->
+
 ## Limits
 <!-- Known limitations or remaining work. -->
