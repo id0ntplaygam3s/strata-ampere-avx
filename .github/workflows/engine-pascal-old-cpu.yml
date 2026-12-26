@@ -59,6 +59,9 @@ jobs:
           VARIANT: ${{ env.CUDA_VARIANT }}
           ARCHS: ${{ env.CUDA_ARCHS }}
           STRATA_ISA_FLOOR: ${{ matrix.floor }}
+          # elf_check refuses a RUNPATH pointing into the build machine; the
+          # verified recipe (docs/DEPLOY-PASCAL-AVX.md) pins it to $ORIGIN.
+          STRATA_CMAKE_EXTRA: "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_SKIP_BUILD_RPATH=OFF -DCMAKE_INSTALL_RPATH=$ORIGIN"
         run: |
           nvcc --version | tail -2
           # the packaging scripts are not executable in the tree (mode 100644): run it through sh
