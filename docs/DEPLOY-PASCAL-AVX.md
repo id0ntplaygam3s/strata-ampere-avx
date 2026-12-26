@@ -266,6 +266,8 @@ rebuild the engine and shape packages, rebuild the image, re-point the docs.
    `<app>-eng<engine>` tag plus the moving `:latest` to Docker Hub.
 4. **re-point** — rewrites the version facts in AGENTS.md, this guide, the
    README and the seed Dockerfile to the new image, and commits.
+5. **release** — cuts the GitHub release `v<app>-eng<engine>` for the image
+   just pushed, so the update is visible on GitHub as well as Docker Hub.
 
 Trigger: `workflow_dispatch` (the proven path on this fork; the workflow's
 `schedule` is best-effort) with a `tag` input to sync a specific release and a

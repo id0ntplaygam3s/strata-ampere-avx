@@ -27,6 +27,10 @@
 
 ## About this fork
 
+[![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/strata-pascal-avx)](https://hub.docker.com/r/id0ntplaygam3s/strata-pascal-avx)
+[![version](https://img.shields.io/github/v/release/id0ntplaygam3s/Strata-avx-sse4.2?label=version)](https://github.com/id0ntplaygam3s/Strata-avx-sse4.2/releases)
+[![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/Strata-avx-sse4.2/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/Strata-avx-sse4.2/actions/workflows/sync-upstream.yml)
+
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
 (itself a fork of [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT),
@@ -53,10 +57,12 @@ machine is one pull plus one `compose up` away from a working server.
    lowered from 575.51 to 550.142 — that file only.
 3. **Seed image** `id0ntplaygam3s/strata-pascal-avx:0.2.31-eng0.1.79`
    (Docker Hub, public): the stock Strata app (0.2.31, cuda12) plus the
-   custom engine and shape baked into `/opt/strata-seed`. On first start it
-   seeds `/opt/strata/components` from there when that mount is empty, then
-   execs the stock entrypoint. A named volume arrives pre-filled from the
-   image, so the seed only fires for an empty bind mount — by design.
+   custom engine and shape baked into `/opt/strata-seed`. `seed-and-exec.sh`
+   makes `/opt/strata/components` match the image's engine on every start —
+   an empty mount is seeded, a mount carrying a different version is
+   replaced — then execs the stock entrypoint, so an image update is just
+   `pull && up -d`. A named volume arrives pre-filled from the image and
+   never matches, so the mount stays a bind mount — by design.
 4. **Deploy kit:** `tools/docker/compose/docker-compose.pascal-avx.yml`
    (with `.env.example`) and the guide
    [`docs/DEPLOY-PASCAL-AVX.md`](docs/DEPLOY-PASCAL-AVX.md): GGUF sourcing
