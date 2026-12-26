@@ -3,6 +3,14 @@
 # q4_lite shape, seeded into the components mount on first start.
 # Whole guide: docs/DEPLOY-PASCAL-AVX.md
 #
+# The FAMILY / MODEL defaults (Qwen4-35B-A3B, UD-Q4_K_XL) are the
+# reference setup and not arbitrary: the image carries that family's
+# shape engine (q4_lite) floor-built, and the seeding step keeps only
+# that shape. A different family needs its own shape engine floor-built
+# for this hardware too - the stock feed's packages assume AVX2 and
+# driver 575+, so they do not fit here; the guide's rebuild section
+# covers building one.
+#
 #   cp .env.example .env        # then edit: the API key, the ports, the folders
 #   docker compose -f docker-compose.pascal-avx.yml up -d
 #   docker compose -f docker-compose.pascal-avx.yml logs -f

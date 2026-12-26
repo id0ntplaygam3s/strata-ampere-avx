@@ -102,9 +102,11 @@ hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*" \
 # STRATA_MODELS_DIR=./models/qwen4/UD-Q4_K_XL in .env, or move the
 # .gguf files flat into models/qwen4/
 #
-# Any other family works the same way: download that family's files,
-# set FAMILY + MODEL in .env. The Models section below lists them; the
-# deploy guide has sourcing tables and sizes.
+# Another family works the same way on the surface - download its
+# files, set FAMILY + MODEL in .env - but it needs its own shape
+# engine floor-built for this hardware; the image carries Qwen4's
+# only (guide: the rebuild section). The Models section below lists
+# the families.
 
 # 4. up - the first start seeds the components mount, then converts the
 #    GGUFs into the Strata data pack: minutes, once, resumable
