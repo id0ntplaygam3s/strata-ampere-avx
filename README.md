@@ -30,6 +30,13 @@
 [![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/strata-ampere-avx/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/strata-ampere-avx/actions/workflows/sync-upstream.yml)
 [![License: MIT](https://img.shields.io/github/license/id0ntplaygam3s/strata-ampere-avx)](https://github.com/id0ntplaygam3s/strata-ampere-avx/blob/main/LICENSE)
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Pascal-GTX_10_%E2%80%A2_sm61_native-0ab887" alt="Pascal (GTX 10 series, Tesla P, Quadro P) - sm_61 native machine code">
+  <img src="https://img.shields.io/badge/Ampere-RTX_30_A--series_%E2%80%A2_sm86_native-0ab887" alt="Ampere (RTX 30 series, RTX A-series) - sm_86 native machine code">
+  <img src="https://img.shields.io/badge/Ada%2FBlackwell-RTX_40%2F50_%E2%80%A2_PTX_JIT-d29922" alt="Ada and Blackwell (RTX 40/50 series) - runs on the carried compute_86 PTX, JIT-compiled at first start">
+  <img src="https://img.shields.io/badge/Not_covered-Turing_%E2%80%A2_Volta_%E2%80%A2_Maxwell_%E2%80%A2_A100-6a737d" alt="Not covered: Turing (sm_75), Volta (sm_70), Maxwell and A100-class (sm_80) - use stock Strata">
+</p>
+
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
 (itself a fork of [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT),
