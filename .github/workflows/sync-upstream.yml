@@ -25,8 +25,7 @@ name: sync-upstream
 # (first run, or a manual image rebuild). Without it, a no-op sync stops after
 # the sync job.
 #
-# Branch protection: none on this repo (fresh; the pascal sibling turned
-# required_linear_history off 2026-12-26 for the same reason). This pipeline
+# Branch protection: none on this repo (fresh). This pipeline
 # pushes upstream merge commits by design, and GITHUB_TOKEN cannot toggle
 # protection anyway - the bot pushes merge commits directly.
 

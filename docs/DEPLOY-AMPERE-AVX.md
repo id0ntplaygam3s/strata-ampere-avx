@@ -21,14 +21,12 @@ Three layers, each doing one job:
    engine assumes an AVX2 CPU and declares `min_driver` 575.51: correct for
    supported hardware, fatal on older machines.
 2. **[almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)** —
-   the recipe layer this kit descends from (via
-   [id0ntplaygam3s/strata-pascal-avx](https://github.com/id0ntplaygam3s/strata-pascal-avx),
-   the Pascal seed kit). It adds the `STRATA_ISA_FLOOR` build
+   the recipe layer this kit descends from. It adds the `STRATA_ISA_FLOOR` build
    recipe (commits `754c2e1f1`, `5b06382e5`, `f86e299c7`, 2026-12-10): engine
    and shape packages that run on CPUs without AVX2 (AVX or SSE4.2 floor), a
-   CI workflow that builds them (in that repo, `engine-pascal-old-cpu.yml`;
-   this fork's equivalent is `engine-ampere-old-cpu.yml`, `ARCHS='61;86'`),
-   and `tools/packaging/PASCAL-OLDER-CPU.md`. Everything this kit builds uses
+   a CI workflow that builds them (this fork's is
+   `engine-ampere-old-cpu.yml`, `ARCHS='61;86'`), and
+   `tools/packaging/PASCAL-OLDER-CPU.md`. Everything this kit builds uses
    that recipe **as published** — the floor knobs are native to those build
    scripts, zero recipe edits. Credit where it is due.
 3. **This fork** (`id0ntplaygam3s/strata-ampere-avx`) — the delivery layer
@@ -41,8 +39,9 @@ Three layers, each doing one job:
    are layer 3's contribution.
 
 Short version: upstream cannot run on an AVX-only CPU behind a sub-575.51
-driver; almirjakubaitis made such builds **possible**, the pascal kit made
-them **deployable**; this fork aims the same kit at the RTX 30 series.
+driver; almirjakubaitis made such builds **possible**, this fork makes them
+**deployable** — one image aimed at the RTX 30 series, with the Pascal
+machine code carried so a GTX 10 runs it too.
 
 ## Why a custom image
 
@@ -188,7 +187,7 @@ Reference numbers from the machine this image lineage was built and verified
 on (GTX 1080 8 GB — the `sm_61` machine code this kit carries — AVX-only
 8-core CPU, driver 550.142, 62 GB system RAM): decode around **39 tok/s**,
 chat and vision (`VISION=on` + mmproj) both working, whole model resident
-without paging. Measured on the sibling pascal kit's sm_61-only package;
+without paging. Measured on this recipe's sm_61-only package build;
 an RTX 30-series card should beat it comfortably on the same model. Your
 numbers will differ with your card and RAM; the shape of it (it answers, it
 reads pictures) should not.

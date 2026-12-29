@@ -34,8 +34,7 @@
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
 (itself a fork of [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT),
-sibling of [id0ntplaygam3s/strata-pascal-avx](https://github.com/id0ntplaygam3s/strata-pascal-avx)
-(the Pascal seed kit), with one addition: a turnkey disaster-recovery path for
+with one addition: a turnkey disaster-recovery path for
 running Strata on older hardware — NVIDIA Ampere GPUs (RTX 30 series, compute
 capability sm_86; the sm_61 Pascal machine code is carried too, so a GTX 10
 series runs the same image) and CPUs without AVX2.
@@ -47,8 +46,8 @@ series runs the same image) and CPUs without AVX2.
   `sm_86`); Ada and Blackwell (RTX 40 / 50 series) run on the carried
   `compute_86` PTX, JIT-compiled at first start. **Not covered:** Turing
   (sm_75), Volta (sm_70), Maxwell and A100-class (sm_80) cards — no machine
-  code for them and PTX does not JIT backwards; those are stock-Strata or
-  pascal-kit territory.
+  code for them and PTX does not JIT backwards; those are stock-Strata
+  territory.
 - **CPU:** x86-64, **AVX2 not required** — the engine is a floor build for
   plain AVX (no FMA / F16C assumptions).
 - **Driver:** 550.142 or newer — the packages' `min_driver` is patched down
@@ -87,8 +86,7 @@ machine is one pull plus one `compose up` away from a working server.
    path. Model files are deliberately not shipped in the image.
 
 **Provenance.** Niko1221/Strata (MIT, upstream) →
-almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) →
-id0ntplaygam3s/strata-pascal-avx (Pascal/AVX seed kit) → this fork
+almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) → this fork
 (Ampere/AVX seed kit). The lineage is verified live on the reference
 machine (GTX 1080 — the carried sm_61 path — AVX-only CPU, driver
 550.142): chat and vision, ~39 tok/s decode.

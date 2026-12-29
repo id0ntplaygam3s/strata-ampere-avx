@@ -30,8 +30,8 @@ Strata has three parts:
 
 ## This fork: the Ampere / no-AVX2 disaster-recovery kit
 
-This repo is a fork of Niko1221/Strata (via almirjakubaitis/Strata-avx-sse4.2, MIT; sibling of
-id0ntplaygam3s/strata-pascal-avx, the Pascal seed kit) whose one addition is a turnkey deploy
+This repo is a fork of Niko1221/Strata (via almirjakubaitis/Strata-avx-sse4.2, MIT) whose one
+addition is a turnkey deploy
 path for older hardware: NVIDIA Ampere cards (RTX 30 series — compute capability 8.6 /
 `sm_86`; the `sm_61` Pascal machine code is carried too, so GTX 10 series runs the same image)
 and x86-64 CPUs without AVX2 (AVX or SSE4.2 floor). The build recipe (`STRATA_ISA_FLOOR`) is
@@ -66,7 +66,7 @@ almirjakubaitis'; the seed image, compose and guide below are this fork's.
   the engine **source tree** is 0.1.96 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
   is what the fork's custom packages are built as. The seed image's app base (0.2.44) comes
   from the upstream image and matches this checkout's app.
-- Reference verification (docs, not re-run here; measured on the sibling pascal kit's
+- Reference verification (docs, not re-run here; measured on this recipe's
   sm_61-only package): GTX 1080, AVX-only 8-core CPU, driver 550.142 — chat and vision
   working, ~39 tok/s decode.
 - Gotcha: the stock `tools/docker/entrypoint.sh` warns "CPU has no AVX2 … may stop with
