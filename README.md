@@ -15,8 +15,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Niko1221/Strata/releases/latest"><img src="https://img.shields.io/github/v/release/Niko1221/Strata?label=download&color=0ab887" alt="Download Strata"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Niko1221/Strata" alt="MIT license"></a>
   <a href="https://github.com/sponsors/Niko1221"><img src="https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=fff" alt="Sponsor Strata on GitHub Sponsors"></a>
   <a href="https://buymeacoffee.com/strataengine"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?logo=buymeacoffee&logoColor=000" alt="Support Strata on Buy Me a Coffee"></a>
 </p>
@@ -151,10 +149,10 @@ swap). Full guide: [docs/DEPLOY-AMPERE-AVX.md](docs/DEPLOY-AMPERE-AVX.md).
 Strata ships a new release it merges that tag into this fork, rebuilds the
 engine and shape at the same floors, pushes the rebuilt image under a
 pinned `<app>-eng<engine>` tag and `:latest`, re-points the version facts
-in these docs, and cuts the matching GitHub release. A weekly driver fires
-it, and a manual dispatch with `force` rebuilds on demand. So `:latest`
-moves only when upstream actually ships something - an idle week is a
-no-op, not churn.
+in these docs, and cuts the matching GitHub release. The repo's own daily
+schedule (06:00 UTC) fires it, and a manual dispatch with `force` rebuilds
+on demand. So `:latest` moves only when upstream actually ships something -
+an idle day is a no-op, not churn.
 
 ## Models
 
@@ -298,6 +296,13 @@ SQ-20 is made for a 24 GiB graphics card, SQ-15 for 16 GiB and SQ-10 for 12 GiB.
 Not sure what fits? [Choose a model for your computer](docs/MODELS.md#pick-by-memory).
 
 ## Install
+
+> **Which path is yours?** The desktop and terminal installers below are
+> stock Strata from upstream, for modern hardware (driver 575.51+,
+> AVX2-class CPU). On older hardware — Pascal or Ampere GPUs, driver
+> 550.142+, or an AVX-only CPU — those installers are refused or fail to
+> load. Use this fork's Docker path instead: the [Quick start](#about-this-fork)
+> in *About this fork* above is one pull plus one `compose up`.
 
 <a id="option-a-the-strata-app"></a>
 
