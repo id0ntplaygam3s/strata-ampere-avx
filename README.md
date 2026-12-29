@@ -30,6 +30,7 @@
 [![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/strata-ampere-avx)](https://hub.docker.com/r/id0ntplaygam3s/strata-ampere-avx)
 [![version](https://img.shields.io/github/v/release/id0ntplaygam3s/strata-ampere-avx?label=version)](https://github.com/id0ntplaygam3s/strata-ampere-avx/releases)
 [![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/strata-ampere-avx/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/strata-ampere-avx/actions/workflows/sync-upstream.yml)
+[![License: MIT](https://img.shields.io/github/license/id0ntplaygam3s/strata-ampere-avx)](https://github.com/id0ntplaygam3s/strata-ampere-avx/blob/main/LICENSE)
 
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
