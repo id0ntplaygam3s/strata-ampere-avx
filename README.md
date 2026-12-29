@@ -40,6 +40,20 @@ running Strata on older hardware — NVIDIA Ampere GPUs (RTX 30 series, compute
 capability sm_86; the sm_61 Pascal machine code is carried too, so a GTX 10
 series runs the same image) and CPUs without AVX2.
 
+**What it supports.** One image, one package set — no per-card variants:
+
+- **GPU:** Pascal (GTX 10 series, Tesla P40/P4, Quadro P6000) and Ampere
+  (RTX 30 series, RTX A-series) run on **native machine code** (`sm_61` +
+  `sm_86`); Ada and Blackwell (RTX 40 / 50 series) run on the carried
+  `compute_86` PTX, JIT-compiled at first start. **Not covered:** Turing
+  (sm_75), Volta (sm_70), Maxwell and A100-class (sm_80) cards — no machine
+  code for them and PTX does not JIT backwards; those are stock-Strata or
+  pascal-kit territory.
+- **CPU:** x86-64, **AVX2 not required** — the engine is a floor build for
+  plain AVX (no FMA / F16C assumptions).
+- **Driver:** 550.142 or newer — the packages' `min_driver` is patched down
+  from the stock 575.51. Older drivers: nothing of this generation runs.
+
 **Why.** Stock Strata engine packages assume a newer GPU driver floor
 (575.51) and AVX2-class CPUs. On a machine with, say, an RTX 3070 on driver
 550.142 and an AVX-only CPU, the stock engine is refused or fails to load.
