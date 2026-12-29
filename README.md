@@ -36,6 +36,7 @@
   <img src="https://img.shields.io/badge/Ada%2FBlackwell-RTX_40%2F50_%E2%80%A2_PTX_JIT-d29922" alt="Ada and Blackwell (RTX 40/50 series) - runs on the carried compute_86 PTX, JIT-compiled at first start">
   <img src="https://img.shields.io/badge/Not_covered-Turing_%E2%80%A2_Volta_%E2%80%A2_Maxwell_%E2%80%A2_A100-6a737d" alt="Not covered: Turing (sm_75), Volta (sm_70), Maxwell and A100-class (sm_80) - use stock Strata">
 </p>
+<p align="center"><sub><b>Green</b> = native machine code in the image · <b>Amber</b> = runs via carried PTX, compiled at first start · <b>Grey</b> = not covered, use stock Strata</sub></p>
 
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
