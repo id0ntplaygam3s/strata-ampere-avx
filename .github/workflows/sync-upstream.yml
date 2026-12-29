@@ -21,6 +21,10 @@ name: sync-upstream
 #   release      - cut the GitHub release v<app>-eng<engine> for the image just
 #                  pushed, so the update is visible on GitHub as well as Hub.
 #
+# Unattended-operation guarantee: any stage failure opens (or comments on) a
+# GitHub issue labelled automation-failure, so a broken pipeline is never
+# silent; a successful sync is evidenced by the release itself.
+#
 # `force` rebuilds + pushes + re-points even when there is no new upstream tag
 # (first run, or a manual image rebuild). Without it, a no-op sync stops after
 # the sync job.
@@ -304,3 +308,49 @@ jobs:
           else
             gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md
           fi
+
+  notify-failure:
+    name: report pipeline failure
+    needs: [sync, build-packages, seed-image, re-point, release]
+    # Fires only on real failures: cancelled runs (manual stops) and skips
+    # never match. Success needs no news - the release is the evidence.
+    if: >-
+      always() &&
+      (needs.sync.result == 'failure' || needs.build-packages.result == 'failure' ||
+       needs.seed-image.result == 'failure' || needs.re-point.result == 'failure' ||
+       needs.release.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or refresh the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          STAGES: "sync=${{ needs.sync.result }} build=${{ needs.build-packages.result }} image=${{ needs.seed-image.result }} re-point=${{ needs.re-point.result }} release=${{ needs.release.result }}"
+        run: |
+          set -eu
+          TITLE="automation: sync-upstream pipeline failure"
+          gh label create automation-failure --color D93F0B \
+            --description "sync-upstream pipeline failure" 2>/dev/null || true
+          EXISTING=$(gh issue list --state open --label automation-failure \
+            --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "Another failure ($(date -u +%FT%TZ), event: $EVENT): $STAGES - $RUN_URL"
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --label automation-failure --body "$(cat <<EOF
+          sync-upstream failed and the pipeline runs unattended, so this issue is the notice.
+
+          - Run: $RUN_URL (event: $EVENT)
+          - Stages: $STAGES
+          - Time: $(date -u +%FT%TZ)
+
+          Common causes: the merge conflict policy bailed (sync-merge.py output),
+          SYNC_PAT expired (workflow-file pushes), Docker Hub token rejected,
+          or an engine build regression. Close when resolved; the next failure
+          files a fresh issue.
+          EOF
+          )"
