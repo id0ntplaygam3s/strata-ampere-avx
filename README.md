@@ -77,8 +77,8 @@ machine is one pull plus one `compose up` away from a working server.
    locally.
 2. **Driver-floor patch:** `min_driver` in `engine-component.json` is
    lowered from 575.51 to 550.142 — that file only.
-3. **Seed image** `id0ntplaygam3s/strata-ampere-avx:0.2.44-eng0.1.96`
-   (Docker Hub, public): the stock Strata app (0.2.44, cuda12) plus the
+3. **Seed image** `id0ntplaygam3s/strata-ampere-avx:0.2.45-eng0.1.97`
+   (Docker Hub, public): the stock Strata app (0.2.45, cuda12) plus the
    custom engine and shape baked into `/opt/strata-seed`. `seed-and-exec.sh`
    makes `/opt/strata/components` match the image's engine on every start —
    an empty mount is seeded, a mount carrying a different version is
