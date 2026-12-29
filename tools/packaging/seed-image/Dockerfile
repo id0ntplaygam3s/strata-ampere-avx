@@ -1,6 +1,6 @@
 # Seed image: the stock Strata app plus custom AVX-floor engine packages,
 # baked in at a path the components mount does NOT shadow, and seeded into
-# it on first start by seed-and-exec.sh. Whole story: docs/DEPLOY-PASCAL-AVX.md
+# it on first start by seed-and-exec.sh. Whole story: docs/DEPLOY-AMPERE-AVX.md
 #
 # Build context must contain:
 #   components/       the built packages, laid out exactly as they sit on the
@@ -10,7 +10,7 @@
 #                     driver is older than 575.51 - see the deploy doc)
 #   seed-and-exec.sh  the wrapper next to this Dockerfile (keep them together)
 #
-#   docker build -t <you>/strata-pascal-avx:<app>-eng<engine> .
+#   docker build -t <you>/strata-ampere-avx:<app>-eng<engine> .
 #
 # The tag should pin the app+engine pair, e.g. 0.2.44-eng0.1.96: the seed
 # packages are built against one engine release, so every upstream app or

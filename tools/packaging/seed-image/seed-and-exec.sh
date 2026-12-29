@@ -3,7 +3,8 @@
 # over to the stock entrypoint.
 #
 # The stock image ships ready-made engine packages at /opt/strata/components.
-# This image keeps the custom Pascal/AVX-floor ones at /opt/strata-seed (a path
+# This image keeps the custom Ampere/AVX-floor ones (sm_61 Pascal machine
+# code included) at /opt/strata-seed (a path
 # NO mount shadows). On every start the wrapper reconciles the two:
 #
 #   - mount empty                    -> seed the custom packages in;
@@ -38,7 +39,7 @@ else
   if [ -d "$DEST/engine" ]; then
     echo "[seed] $DEST carries a different engine than the image's - replacing with $SEED_ENGINE"
   else
-    echo "[seed] $DEST empty - seeding custom engine + q4_lite shape packages (sm_61 / AVX floor)"
+    echo "[seed] $DEST empty - seeding custom engine + q4_lite shape packages (sm_61 + sm_86 / AVX floor)"
   fi
   rm -rf "$DEST/engine" "$DEST/shapes"
   cp -a "$SEED/." "$DEST/"

@@ -1,15 +1,17 @@
-name: Engine builds (Pascal P6000, older CPUs)
+name: Engine builds (Ampere RTX 30, older CPUs)
 
-# Manual only (Actions -> "Engine builds (Pascal P6000, older CPUs)" -> Run workflow).
+# Manual only (Actions -> "Engine builds (Ampere RTX 30, older CPUs)" -> Run workflow).
 #
-# Four engine packages for a Quadro P6000 (Pascal, compute capability 6.1 = sm_61) on a PC whose CPU has no AVX2:
+# Four engine packages for an RTX 30-series card (Ampere, compute capability 8.6 = sm_86 - sm_61 Pascal
+# machine code is carried too, so the same package also starts on a GTX 10 series) on a PC whose CPU has no AVX2:
 #   avx      Sandy / Ivy Bridge (AVX, no AVX2 / FMA / F16C)
 #   none     SSE4.2 + POPCNT (Nehalem / Westmere)
 # on Linux and on Windows.
 #
-# The variant is cuda12 (CUDA 12.9, the Pascal / Volta toolkit), which passes -DSTRATA_EXPERIMENTAL_SM60=ON: that is
+# The variant is cuda12 (CUDA 12.9, the Pascal / Volta / Ampere toolkit), which passes -DSTRATA_EXPERIMENTAL_SM60=ON: that is
 # what compiles the Pascal paths (fuse-decode, STRATA_PATTN_SM60, STRATA_SELECT_LONG, the expert nibble kernels).
-# ARCHS=61 keeps only sm_61 machine code, so the package starts on a P6000 and nowhere else.
+# ARCHS='61;86' keeps machine code for sm_61 and sm_86; the trailing -virtual arch is compute_86, so the PTX in the
+# package JIT-forwards to Ada (sm_89) and Blackwell (sm_120) as well.
 #
 # The older-CPU floor cannot be STRATA_PORTABLE (CMakeLists.txt refuses both): tools/packaging/build_cuda_linux.sh and
 # build_cuda_windows.py pass -DSTRATA_ISA_FLOOR instead, and build the picture reader for the same floor. The switches
@@ -24,16 +26,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: pascal-old-cpu-${{ github.ref }}
+  group: ampere-old-cpu-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   CUDA_VARIANT: cuda12
-  CUDA_ARCHS: '61'
+  CUDA_ARCHS: '61;86'
 
 jobs:
   linux:
-    name: Linux ${{ matrix.floor }} (sm_61)
+    name: Linux ${{ matrix.floor }} (sm_61 + sm_86)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     container: nvidia/cuda:12.9.1-devel-ubuntu24.04
@@ -60,7 +62,7 @@ jobs:
           ARCHS: ${{ env.CUDA_ARCHS }}
           STRATA_ISA_FLOOR: ${{ matrix.floor }}
           # elf_check refuses a RUNPATH pointing into the build machine; the
-          # verified recipe (docs/DEPLOY-PASCAL-AVX.md) pins it to $ORIGIN.
+          # verified recipe (docs/DEPLOY-AMPERE-AVX.md) pins it to $ORIGIN.
           STRATA_CMAKE_EXTRA: "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_SKIP_BUILD_RPATH=OFF -DCMAKE_INSTALL_RPATH=$ORIGIN"
         run: |
           nvcc --version | tail -2
@@ -74,7 +76,7 @@ jobs:
         run: |
           set -eu
           ver=$(sed -n 's/^[[:space:]]*project([^)]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' engine/CMakeLists.txt | head -1)
-          name="strata-engine-${ver}-linux-x86_64-cuda-cuda12-${SUFFIX}-quadro-p6000"
+          name="strata-engine-${ver}-linux-x86_64-cuda-cuda12-${SUFFIX}-ampere-sm86"
           stage="$RUNNER_TEMP/tarball-$SUFFIX"
           rm -rf "$stage"; mkdir -p "$stage"
           cp -a "out-engine-${CUDA_VARIANT}-${FLOOR}/${ver}-linux-x86_64-cuda-cuda12" "$stage/"
@@ -91,7 +93,7 @@ jobs:
           retention-days: 14
 
   windows:
-    name: Windows ${{ matrix.floor }} (sm_61)
+    name: Windows ${{ matrix.floor }} (sm_61 + sm_86)
     runs-on: windows-2022
     timeout-minutes: 330
     strategy:
@@ -128,7 +130,7 @@ jobs:
         run: |
           set -eu
           ver=$(sed -n 's/^[[:space:]]*project([^)]*VERSION[[:space:]]*\([0-9][0-9.]*\).*/\1/p' engine/CMakeLists.txt | head -1)
-          name="strata-engine-${ver}-windows-x86_64-cuda-cuda12-${SUFFIX}-quadro-p6000"
+          name="strata-engine-${ver}-windows-x86_64-cuda-cuda12-${SUFFIX}-ampere-sm86"
           stage="$RUNNER_TEMP/tarball-$SUFFIX"
           rm -rf "$stage"; mkdir -p "$stage"
           cp -a "out-engine-win-cuda12-${FLOOR}/${ver}-windows-x86_64-cuda-cuda12" "$stage/"

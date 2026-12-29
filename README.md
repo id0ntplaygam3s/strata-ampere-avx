@@ -27,19 +27,21 @@
 
 ## About this fork
 
-[![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/strata-pascal-avx)](https://hub.docker.com/r/id0ntplaygam3s/strata-pascal-avx)
-[![version](https://img.shields.io/github/v/release/id0ntplaygam3s/strata-pascal-avx?label=version)](https://github.com/id0ntplaygam3s/strata-pascal-avx/releases)
-[![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/strata-pascal-avx/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/strata-pascal-avx/actions/workflows/sync-upstream.yml)
+[![Docker Pulls](https://img.shields.io/docker/pulls/id0ntplaygam3s/strata-ampere-avx)](https://hub.docker.com/r/id0ntplaygam3s/strata-ampere-avx)
+[![version](https://img.shields.io/github/v/release/id0ntplaygam3s/strata-ampere-avx?label=version)](https://github.com/id0ntplaygam3s/strata-ampere-avx/releases)
+[![pipeline](https://img.shields.io/github/actions/workflow/status/id0ntplaygam3s/strata-ampere-avx/sync-upstream.yml?label=pipeline)](https://github.com/id0ntplaygam3s/strata-ampere-avx/actions/workflows/sync-upstream.yml)
 
 This repository is a fork of
 [almirjakubaitis/Strata-avx-sse4.2](https://github.com/almirjakubaitis/Strata-avx-sse4.2)
 (itself a fork of [Niko1221/Strata](https://github.com/Niko1221/Strata), MIT),
-with one addition: a turnkey disaster-recovery path for running Strata on
-older hardware — NVIDIA Pascal-generation GPUs (GTX 10 series, compute
-capability sm_61) and CPUs without AVX2.
+sibling of [id0ntplaygam3s/strata-pascal-avx](https://github.com/id0ntplaygam3s/strata-pascal-avx)
+(the Pascal seed kit), with one addition: a turnkey disaster-recovery path for
+running Strata on older hardware — NVIDIA Ampere GPUs (RTX 30 series, compute
+capability sm_86; the sm_61 Pascal machine code is carried too, so a GTX 10
+series runs the same image) and CPUs without AVX2.
 
 **Why.** Stock Strata engine packages assume a newer GPU driver floor
-(575.51) and AVX2-class CPUs. On a machine with, say, a GTX 1080 on driver
+(575.51) and AVX2-class CPUs. On a machine with, say, an RTX 3070 on driver
 550.142 and an AVX-only CPU, the stock engine is refused or fails to load.
 The `STRATA_ISA_FLOOR` recipe from almirjakubaitis showed how to build
 engine packages for older instruction sets; this fork carries that recipe
@@ -50,12 +52,12 @@ machine is one pull plus one `compose up` away from a working server.
 **How.**
 
 1. **ISA-floor recipe** (credited upstream): `STRATA_ISA_FLOOR=avx` with
-   `ARCHS=61` CUDA engine recipes. CI builds the engine packages;
+   `ARCHS='61;86'` CUDA engine recipes. CI builds the engine packages;
    `tools/packaging/shape_build.sh` builds the `q4_lite` KV-shape package
    locally.
 2. **Driver-floor patch:** `min_driver` in `engine-component.json` is
    lowered from 575.51 to 550.142 — that file only.
-3. **Seed image** `id0ntplaygam3s/strata-pascal-avx:0.2.44-eng0.1.96`
+3. **Seed image** `id0ntplaygam3s/strata-ampere-avx:0.2.44-eng0.1.96`
    (Docker Hub, public): the stock Strata app (0.2.44, cuda12) plus the
    custom engine and shape baked into `/opt/strata-seed`. `seed-and-exec.sh`
    makes `/opt/strata/components` match the image's engine on every start —
@@ -63,33 +65,35 @@ machine is one pull plus one `compose up` away from a working server.
    replaced — then execs the stock entrypoint, so an image update is just
    `pull && up -d`. A named volume arrives pre-filled from the image and
    never matches, so the mount stays a bind mount — by design.
-4. **Deploy kit:** `tools/docker/compose/docker-compose.pascal-avx.yml`
+4. **Deploy kit:** `tools/docker/compose/docker-compose.ampere-avx.yml`
    (with `.env.example`) and the guide
-   [`docs/DEPLOY-PASCAL-AVX.md`](docs/DEPLOY-PASCAL-AVX.md): GGUF sourcing
+   [`docs/DEPLOY-AMPERE-AVX.md`](docs/DEPLOY-AMPERE-AVX.md): GGUF sourcing
    (Unsloth `Qwen4-35B-A3B-GGUF`, `UD-Q4_K_XL`, exact filenames and sizes),
    deployment and verification steps, and the full from-source rebuild
    path. Model files are deliberately not shipped in the image.
 
 **Provenance.** Niko1221/Strata (MIT, upstream) →
-almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) → this fork
-(Pascal/AVX seed kit). Verified live on the reference machine (GTX 1080,
-AVX-only CPU, driver 550.142): chat and vision, ~39 tok/s decode.
+almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) →
+id0ntplaygam3s/strata-pascal-avx (Pascal/AVX seed kit) → this fork
+(Ampere/AVX seed kit). The lineage is verified live on the reference
+machine (GTX 1080 — the carried sm_61 path — AVX-only CPU, driver
+550.142): chat and vision, ~39 tok/s decode.
 
 **Quick start.** This is how to run Strata on older hardware; which model
 you run is a `.env` setting - the example below uses the compose default,
 Qwen4-35B-A3B. Needs a Linux box with Docker, the compose plugin and the
-NVIDIA Container Toolkit, a Pascal-or-newer card on driver 550.142+, and
+NVIDIA Container Toolkit, an Ampere-or-Pascal card on driver 550.142+, and
 enough free disk for the image, the GGUFs and the data pack (~70 GB for
 the default model).
 
 ```bash
 # 1. the image
-docker pull id0ntplaygam3s/strata-pascal-avx:latest
+docker pull id0ntplaygam3s/strata-ampere-avx:latest
 
 # 2. this repo's compose file and env, next to each other
-git clone https://github.com/id0ntplaygam3s/strata-pascal-avx.git
-cd strata-pascal-avx
-cp tools/docker/compose/docker-compose.pascal-avx.yml .
+git clone https://github.com/id0ntplaygam3s/strata-ampere-avx.git
+cd strata-ampere-avx
+cp tools/docker/compose/docker-compose.ampere-avx.yml .
 cp tools/docker/compose/.env.example .env
 $EDITOR .env        # API_KEY (openssl rand -hex 24), STRATA_PORT, folder
                     # paths - and FAMILY / MODEL to choose your model
@@ -110,8 +114,8 @@ hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-Q4_K_XL/*" \
 
 # 4. up - the first start seeds the components mount, then converts the
 #    GGUFs into the Strata data pack: minutes, once, resumable
-docker compose -f docker-compose.pascal-avx.yml up -d
-docker compose -f docker-compose.pascal-avx.yml logs -f
+docker compose -f docker-compose.ampere-avx.yml up -d
+docker compose -f docker-compose.ampere-avx.yml logs -f
 ```
 
 Then check it works with your model's id (qwen4 is a reasoning model -
@@ -127,7 +131,7 @@ curl -s http://127.0.0.1:3070/v1/chat/completions \
 
 Updating is `docker compose pull && docker compose up -d` - the image
 re-seeds the components mount itself (on an update the log names the engine
-swap). Full guide: [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md).
+swap). Full guide: [docs/DEPLOY-AMPERE-AVX.md](docs/DEPLOY-AMPERE-AVX.md).
 
 **How updates arrive.** The pipeline badge at the top of this section is
 [sync-upstream.yml](.github/workflows/sync-upstream.yml): when upstream

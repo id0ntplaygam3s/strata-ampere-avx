@@ -3,14 +3,14 @@
 
 Used by .github/workflows/sync-upstream.yml. Rewrites the seed-image tag, the
 stock-app base tag and the engine version in AGENTS.md, README.md and
-docs/DEPLOY-PASCAL-AVX.md to match the environment:
+docs/DEPLOY-AMPERE-AVX.md to match the environment:
 
     APP_V=<app version> ENG_V=<engine version> python3 tools/sync-repoint.py
 
 Idempotent: a second run changes nothing. The version-facts replacement drops
 the parenthetical it matched, so re-runs cannot match it again. Exits 0 even
 when nothing changed; the caller diffs the tree to decide about a commit.
-Files touched: AGENTS.md, README.md, docs/DEPLOY-PASCAL-AVX.md and the seed
+Files touched: AGENTS.md, README.md, docs/DEPLOY-AMPERE-AVX.md and the seed
 image Dockerfile (its hand-rebuild default base tracks the current app).
 """
 
@@ -24,7 +24,7 @@ def sub1(t, pat, rep, flags=0):
 
 
 def agents(t, app, eng, tag):
-    t = re.sub(r"(strata-pascal-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
+    t = re.sub(r"(strata-ampere-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
     t = re.sub(r"(ghcr\.io/niko1221/strata:)[0-9.]+(-cuda12)", rf"\g<1>{app}\g<2>", t)
     t = re.sub(r"(custom engine \(`)[0-9.]+(`)", rf"\g<1>{eng}\g<2>", t)
     # The version-facts bullet spans four lines -> DOTALL. Lazy .*? stops at the
@@ -44,13 +44,13 @@ def agents(t, app, eng, tag):
 
 
 def readme(t, app, eng, tag):
-    t = re.sub(r"(strata-pascal-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
+    t = re.sub(r"(strata-ampere-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
     t = sub1(t, r"the stock Strata app \([0-9.]+, cuda12\)", f"the stock Strata app ({app}, cuda12)")
     return t
 
 
 def deploy(t, app, eng, tag):
-    t = re.sub(r"(strata-pascal-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
+    t = re.sub(r"(strata-ampere-avx:)[0-9.]+-eng[0-9.]+", rf"\g<1>{tag}", t)
     t = re.sub(r"(ghcr\.io/niko1221/strata:)[0-9.]+(-cuda12)", rf"\g<1>{app}\g<2>", t)
     t = sub1(t, r"\(app [0-9.]+\)", f"(app {app})")
     t = re.sub(r"(engine `)[0-9.]+(-linux-x86_64-cuda-cuda12`)", rf"\g<1>{eng}\g<2>", t)
@@ -72,7 +72,7 @@ def main():
 
     changed = []
     for path, fn in (("AGENTS.md", agents), ("README.md", readme),
-                     ("docs/DEPLOY-PASCAL-AVX.md", deploy),
+                     ("docs/DEPLOY-AMPERE-AVX.md", deploy),
                      ("tools/packaging/seed-image/Dockerfile", seed_dockerfile)):
         t = open(path, encoding="utf-8").read()
         n = fn(t, app, eng, tag)

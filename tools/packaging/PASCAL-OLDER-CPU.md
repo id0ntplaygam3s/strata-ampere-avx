@@ -1,5 +1,11 @@
 # Engine builds for a Pascal card on an older CPU
 
+> **In this repo** the same recipe targets Ampere: the workflow is
+> `.github/workflows/engine-ampere-old-cpu.yml`, it builds with `ARCHS='61;86'`
+> (sm_86 machine code for RTX 30, sm_61 carried for GTX 10) and the tarballs
+> are named `*-ampere-sm86`. Everything below describes the recipe as it was
+> published for the P6000.
+
 This page is for a build that has two older parts at once:
 
 - a **Quadro P6000** (Pascal, compute capability 6.1: `sm_61`), and

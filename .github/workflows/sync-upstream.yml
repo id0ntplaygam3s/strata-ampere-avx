@@ -16,7 +16,7 @@ name: sync-upstream
 #   seed-image   - docker build the seed image from that context, push the pinned
 #                  tag + :latest to Docker Hub.
 #   re-point     - rewrite the seed tag / base / engine versions in AGENTS.md,
-#                  README.md, docs/DEPLOY-PASCAL-AVX.md and the seed Dockerfile
+#                  README.md, docs/DEPLOY-AMPERE-AVX.md and the seed Dockerfile
 #                  (tools/sync-repoint.py), commit + push.
 #   release      - cut the GitHub release v<app>-eng<engine> for the image just
 #                  pushed, so the update is visible on GitHub as well as Hub.
@@ -25,10 +25,10 @@ name: sync-upstream
 # (first run, or a manual image rebuild). Without it, a no-op sync stops after
 # the sync job.
 #
-# Branch protection: main's required_linear_history is OFF (turned off
-# 2026-12-26, everything else unchanged). This pipeline pushes upstream merge
-# commits by design, and GITHUB_TOKEN cannot toggle protection anyway, so there
-# is no protection cycle here - the bot pushes merge commits directly.
+# Branch protection: none on this repo (fresh; the pascal sibling turned
+# required_linear_history off 2026-12-26 for the same reason). This pipeline
+# pushes upstream merge commits by design, and GITHUB_TOKEN cannot toggle
+# protection anyway - the bot pushes merge commits directly.
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  HUB_REPO: id0ntplaygam3s/strata-pascal-avx
+  HUB_REPO: id0ntplaygam3s/strata-ampere-avx
   BASE_REPO: ghcr.io/niko1221/strata
 
 jobs:
@@ -140,20 +140,20 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             build-essential git ca-certificates cmake ninja-build binutils python3
 
-      - name: Build engine package (AVX floor, sm_61)
+      - name: Build engine package (AVX floor, sm_61 + sm_86)
         env:
           VARIANT: cuda12
-          ARCHS: "61"
+          ARCHS: "61;86"
           STRATA_ISA_FLOOR: avx
           # elf_check refuses a RUNPATH pointing into the build machine; the
-          # verified recipe (docs/DEPLOY-PASCAL-AVX.md) pins it to $ORIGIN.
+          # verified recipe (docs/DEPLOY-AMPERE-AVX.md) pins it to $ORIGIN.
           STRATA_CMAKE_EXTRA: "-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_SKIP_BUILD_RPATH=OFF -DCMAKE_INSTALL_RPATH=$ORIGIN"
         run: sh tools/packaging/build_cuda_linux.sh
 
       - name: Build q4_lite shape package (same floor)
         env:
           VARIANT: cuda12
-          ARCHS: "61"
+          ARCHS: "61;86"
           STRATA_ISA_FLOOR: avx
           SHAPE: q4_lite
           OUT: out-engine-cuda12-avx-shape
@@ -267,16 +267,16 @@ jobs:
         run: |
           set -eu
           TAG="v${APP_V}-eng${ENG_V}"
-          TITLE="Strata ${APP_V} / engine ${ENG_V} - Pascal/AVX seed image"
+          TITLE="Strata ${APP_V} / engine ${ENG_V} - Ampere/AVX seed image"
           {
-            echo "Seed image for older NVIDIA hardware (Pascal, sm_61) and CPUs without AVX2."
+            echo "Seed image for NVIDIA Ampere (RTX 30 series, sm_86 - Pascal sm_61 also carried) and CPUs without AVX2."
             echo ""
-            echo "- Docker Hub: \`id0ntplaygam3s/strata-pascal-avx:${APP_V}-eng${ENG_V}\` (also tagged \`:latest\`)"
-            echo "- App ${APP_V} (base \`ghcr.io/niko1221/strata:${APP_V}-cuda12\`) + engine ${ENG_V} (AVX floor, sm_61, min_driver 550.142) + the q4_lite shape"
+            echo "- Docker Hub: \`id0ntplaygam3s/strata-ampere-avx:${APP_V}-eng${ENG_V}\` (also tagged \`:latest\`)"
+            echo "- App ${APP_V} (base \`ghcr.io/niko1221/strata:${APP_V}-cuda12\`) + engine ${ENG_V} (AVX floor, sm_61 + sm_86, min_driver 550.142) + the q4_lite shape"
             if [ -n "${SYNCED_TAG}" ]; then
               echo "- Synced upstream Strata ${SYNCED_TAG}"
             fi
-            echo "- Deploy guide: \`docs/DEPLOY-PASCAL-AVX.md\`. The image self-seeds its engine on start, so an update is just \`docker compose pull && docker compose up -d\`."
+            echo "- Deploy guide: \`docs/DEPLOY-AMPERE-AVX.md\`. The image self-seeds its engine on start, so an update is just \`docker compose pull && docker compose up -d\`."
           } > release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md

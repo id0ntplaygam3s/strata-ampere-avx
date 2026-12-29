@@ -98,7 +98,7 @@ def main():
     # Snapshot the fork-only strings from pre-merge main.
     blurb, next_title = extract_seed_blurb(run("git", "show", "origin/main:README.md"))
     row = next((ln for ln in run("git", "show", "origin/main:docs/README.md").splitlines()
-                if "DEPLOY-PASCAL-AVX" in ln), "")
+                if "DEPLOY-AMPERE-AVX" in ln), "")
 
     merge = subprocess.run(["git", "merge", "-X", "theirs", "--no-ff", "--no-edit", f"tags/{tag}"],
                            capture_output=True, text=True)
@@ -126,12 +126,12 @@ def main():
         # The fork's section survived; only the seed item could have been
         # dropped. A whole-section clobber is left to the gate below + a human
         # (splicing a lone item into a section-less README would be noise).
-        if "strata-pascal-avx" not in now and blurb:
+        if "strata-ampere-avx" not in now and blurb:
             open("README.md", "w", encoding="utf-8").write(splice_blurb(now, blurb, next_title))
             run("git", "add", "README.md")
             spliced = True
     now = open("docs/README.md", encoding="utf-8").read()
-    if "DEPLOY-PASCAL-AVX" not in now and row:
+    if "DEPLOY-AMPERE-AVX" not in now and row:
         open("docs/README.md", "w", encoding="utf-8").write(splice_docs_row(now, row))
         run("git", "add", "docs/README.md")
         spliced = True
@@ -146,9 +146,9 @@ def main():
         ("README.md", "## About this fork"),
         ("README.md", "ISA-floor recipe"),
         ("README.md", "Driver-floor patch"),
-        ("README.md", "strata-pascal-avx"),
+        ("README.md", "strata-ampere-avx"),
         ("README.md", "Deploy kit"),
-        ("docs/README.md", "DEPLOY-PASCAL-AVX"),
+        ("docs/README.md", "DEPLOY-AMPERE-AVX"),
         ("tools/packaging/build_cuda_linux.sh", "STRATA_ISA_FLOOR"),
         ("tools/packaging/build_cuda_linux.sh", "SHAPE"),
     ]

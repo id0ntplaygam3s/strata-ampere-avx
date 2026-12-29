@@ -28,32 +28,33 @@ Strata has three parts:
   `START-HERE.bat` or `setup.sh`, is setup from a source checkout, for developers. The release paths are the
   installer and `strata launch`.
 
-## This fork: the Pascal / no-AVX2 disaster-recovery kit
+## This fork: the Ampere / no-AVX2 disaster-recovery kit
 
-This repo is a fork of Niko1221/Strata (via almirjakubaitis/Strata-avx-sse4.2, MIT) whose one
-addition is a turnkey deploy path for older hardware: NVIDIA Pascal cards (GTX 10 series,
-Tesla P40/P4, Quadro P6000 — compute capability 6.1 / `sm_61`) and x86-64 CPUs without AVX2
-(AVX or SSE4.2 floor). The build recipe (`STRATA_ISA_FLOOR`, `ARCHS=61`) is almirjakubaitis';
-the seed image, compose and guide below are this fork's.
+This repo is a fork of Niko1221/Strata (via almirjakubaitis/Strata-avx-sse4.2, MIT; sibling of
+id0ntplaygam3s/strata-pascal-avx, the Pascal seed kit) whose one addition is a turnkey deploy
+path for older hardware: NVIDIA Ampere cards (RTX 30 series — compute capability 8.6 /
+`sm_86`; the `sm_61` Pascal machine code is carried too, so GTX 10 series runs the same image)
+and x86-64 CPUs without AVX2 (AVX or SSE4.2 floor). The build recipe (`STRATA_ISA_FLOOR`) is
+almirjakubaitis'; the seed image, compose and guide below are this fork's.
 
-- Guide: [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md) — why, GGUF sourcing
+- Guide: [docs/DEPLOY-AMPERE-AVX.md](docs/DEPLOY-AMPERE-AVX.md) — why, GGUF sourcing
   (Unsloth `Qwen4-35B-A3B-GGUF` UD-Q4_K_XL), deploy steps, seeding design, from-source rebuild.
-- Seed image `id0ntplaygam3s/strata-pascal-avx:0.2.44-eng0.1.96` (Docker Hub, public), built
+- Seed image `id0ntplaygam3s/strata-ampere-avx:0.2.44-eng0.1.96` (Docker Hub, public), built
   from [tools/packaging/seed-image/](tools/packaging/seed-image): stock app base
   (`ghcr.io/niko1221/strata:0.2.44-cuda12`) plus a custom engine (`0.1.96`, AVX floor,
-  `sm_61`, `min_driver` patched 575.51 → 550.142) and the `q4_lite` shape, baked at
+  `ARCHS='61;86'`, `min_driver` patched 575.51 → 550.142) and the `q4_lite` shape, baked at
   `/opt/strata-seed`. `seed-and-exec.sh` makes `/opt/strata/components` match the image's
   engine on every start — an empty mount is seeded, a mount holding a **different** engine
   version has it replaced, the same version is left alone — then execs the stock entrypoint,
   so an image update is just `pull && up -d` with no manual cleaning. A named volume arrives
   pre-filled from the image and never matches, so keep the components mount a bind mount.
-- Compose: [tools/docker/compose/docker-compose.pascal-avx.yml](tools/docker/compose/docker-compose.pascal-avx.yml)
+- Compose: [tools/docker/compose/docker-compose.ampere-avx.yml](tools/docker/compose/docker-compose.ampere-avx.yml)
   (with `.env.example`). Models are mounted read-only, never baked into the image; the
   ~24 GB pack is built from the GGUFs on first start.
-- CI: [.github/workflows/engine-pascal-old-cpu.yml](.github/workflows/engine-pascal-old-cpu.yml)
-  — manual dispatch, builds four engine packages (avx/none floors × linux/windows, all
-  `sm_61`); artifacts kept 14 days, nothing published from them. The shape package is a local
-  build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
+- CI: [.github/workflows/engine-ampere-old-cpu.yml](.github/workflows/engine-ampere-old-cpu.yml)
+  — manual dispatch, builds four engine packages (avx/none floors × linux/windows,
+  `ARCHS='61;86'`); artifacts kept 14 days, nothing published from them. The shape package is
+  a local build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
 - Maintenance: [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)
   — merges the newest upstream tag into main, rebuilds the floor engine + shape, pushes the
   seed image (pinned `<app>-eng<engine>` tag + `:latest`), cuts the matching GitHub release
@@ -65,8 +66,9 @@ the seed image, compose and guide below are this fork's.
   the engine **source tree** is 0.1.96 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
   is what the fork's custom packages are built as. The seed image's app base (0.2.44) comes
   from the upstream image and matches this checkout's app.
-- Reference verification (docs, not re-run here): GTX 1080, AVX-only 8-core CPU, driver
-  550.142 — chat and vision working, ~39 tok/s decode.
+- Reference verification (docs, not re-run here; measured on the sibling pascal kit's
+  sm_61-only package): GTX 1080, AVX-only 8-core CPU, driver 550.142 — chat and vision
+  working, ~39 tok/s decode.
 - Gotcha: the stock `tools/docker/entrypoint.sh` warns "CPU has no AVX2 … may stop with
   'illegal instruction'" and quotes "575+" drivers even on the seed image, whose engine is a
   floor build — the warnings are misleading there, the engine is fine.
@@ -119,8 +121,8 @@ Source setup does not make an unsupported model or backend compatible. Strata's 
   the packages and the update feed: [packaging/README.md](tools/packaging/README.md) and [packaging/UPDATES.md](tools/packaging/UPDATES.md).
 - AMD (HIP) build and validation: [docs/AMD_HIP.md](docs/AMD_HIP.md); multi-GPU: [docs/MULTI_GPU.md](docs/MULTI_GPU.md);
   Mac (Metal): [docs/MAC.md](docs/MAC.md).
-- This fork's Pascal / no-AVX2 kit (seed image, compose, floor builds, driver patch): the
-  "This fork" section above and [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md).
+- This fork's Ampere / no-AVX2 kit (seed image, compose, floor builds, driver patch): the
+  "This fork" section above and [docs/DEPLOY-AMPERE-AVX.md](docs/DEPLOY-AMPERE-AVX.md).
 - Tests: the Terminal and Control tests are in `terminal/tests/terminal` (`python -m pytest terminal/tests/terminal`). The app's UI
   tests run with `npm test` in `app/host`. Setup's own tests run without a GPU or downloads:
   `python tools/test_setup_<name>.py` (for example `terminal/tools/test_setup_amd.py`, `terminal/tools/test_setup_choices.py`).
@@ -144,7 +146,7 @@ The guides most often needed:
 | Install, update, first run | [docs/INSTALL.md](docs/INSTALL.md) |
 | Models, quantizations, memory fit | [docs/MODELS.md](docs/MODELS.md) |
 | Model availability, APIs, hardware limits | [docs/AI_REFERENCE.md](docs/AI_REFERENCE.md) |
-| This fork's Pascal / no-AVX2 kit | [docs/DEPLOY-PASCAL-AVX.md](docs/DEPLOY-PASCAL-AVX.md) |
+| This fork's Ampere / no-AVX2 kit | [docs/DEPLOY-AMPERE-AVX.md](docs/DEPLOY-AMPERE-AVX.md) |
 | Engine internals and every measured number | [docs/DETAILS.md](docs/DETAILS.md) |
 | Terminal, launch flags, connecting apps | [docs/TERMINAL.md](docs/TERMINAL.md), [docs/TERMINAL_LAUNCH.md](docs/TERMINAL_LAUNCH.md) |
 | Docker and compose | [docs/DOCKER.md](docs/DOCKER.md) |
