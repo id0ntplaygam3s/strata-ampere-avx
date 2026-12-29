@@ -1,10 +1,10 @@
 name: sync-upstream
 
-# The fork's maintenance pipeline. Primary trigger is workflow_dispatch: the only
-# trigger PROVEN to fire on this fork (11 days of probes showed push/PR/schedule
-# events dead here while dispatch works). A host-side weekly cron fires
-# `gh workflow run` as the reliable driver; `schedule` is declared best-effort so
-# the repo self-drives if its event wiring ever revives.
+# The fork's maintenance pipeline. Driver: the repo's own `schedule` (daily
+# 06:00 UTC, owner 2026-12-29 - a no-op week costs ~a minute of free public
+# minutes). An earlier probe window on the predecessor repo saw schedule
+# events not fire; if that recurs, re-add an external `gh workflow run`
+# driver. `workflow_dispatch` stays for manual runs and `force` rebuilds.
 #
 # Five stages:
 #   sync         - fetch Niko1221/Strata, merge the newest un-merged tag into main
@@ -42,7 +42,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: "0 6 * * 1"   # Mondays 06:00 UTC - best effort on this fork
+    - cron: "0 6 * * *"   # daily 06:00 UTC - the repo's own driver
 
 permissions:
   contents: write
