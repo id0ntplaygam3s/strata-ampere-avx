@@ -28,6 +28,12 @@ name: sync-upstream
 # Branch protection: none on this repo (fresh). This pipeline
 # pushes upstream merge commits by design, and GITHUB_TOKEN cannot toggle
 # protection anyway - the bot pushes merge commits directly.
+#
+# Credential note: a push that changes files under .github/workflows/ needs a
+# fine-grained PAT stored as the SYNC_PAT secret (Contents + Workflows:
+# read/write, this repo only). The run token is refused there by design and no
+# permissions: scope grants it. The sync job falls back to the run token when
+# SYNC_PAT is unset, which is fine for merges that touch no workflow file.
 
 on:
   workflow_dispatch:
@@ -71,6 +77,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # SYNC_PAT = fine-grained PAT (Contents + Workflows: read/write on this
+          # repo only). GITHUB_TOKEN is categorically refused when a push touches
+          # .github/workflows/* (no permissions: scope can grant it), and upstream
+          # releases do edit their workflows. Falls back to the run token when the
+          # secret is unset - syncs whose merge touches no workflow file still push.
+          token: ${{ secrets.SYNC_PAT || github.token }}
 
       - name: Fetch upstream
         run: |
@@ -107,7 +119,17 @@ jobs:
 
       - name: Push merged main
         if: steps.merge.outputs.merged == 'true'
-        run: git push origin main
+        env:
+          SYNC_PAT: ${{ secrets.SYNC_PAT }}
+        run: |
+          set -eu
+          if [ -z "$SYNC_PAT" ] && ! git diff --name-only origin/main..HEAD -- .github/workflows/ | grep -q .; then
+            : # no workflow-file changes: the run token is enough
+          elif [ -z "$SYNC_PAT" ]; then
+            echo "::error::the merge touches .github/workflows/ but the SYNC_PAT secret is not set. GITHUB_TOKEN can never push workflow files. Create a fine-grained PAT (Contents + Workflows: read/write on id0ntplaygam3s/strata-ampere-avx only) and store it as repository secret SYNC_PAT."
+            exit 1
+          fi
+          git push origin main
 
       - name: Compute version facts
         id: facts
