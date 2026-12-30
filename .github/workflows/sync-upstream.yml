@@ -197,6 +197,12 @@ jobs:
       # is how engine 0.1.99 died on h2's pre-AVX2 E5-2670; see
       # tools/check_floor_inits.py and fork-patches/README.md).  A failure
       # here stops the pipeline: nothing is uploaded, pushed or released.
+      # Scope: the binaries this pipeline builds.  libstrata_kq.so only exists
+      # in builds that produce it (build_cuda_linux.sh copies it conditionally)
+      # - a missing file is noted, not failed.  The vendor NVIDIA libraries
+      # shipped beside them (libcublas*, libcudart*) are prebuilt blobs,
+      # identical across every build and not fork-patchable; they are
+      # empirically floor-clean (h2 runs them fine) and out of scope.
       - name: Gate - floor binaries pre-main initializers
         # POSIX sh only (no arrays, no [[ ]]): container-job steps execute
         # under sh -e, and actionlint assumes bash when no shell is declared.
@@ -204,16 +210,21 @@ jobs:
           set -eu
           pkg="${{ needs.sync.outputs.package }}"
           found=0
-          fails=0
+          landmines=0
+          blind=0
           for d in out-engine-cuda12-avx out-engine-cuda12-avx-shape; do
             for f in strata strata-vision libstrata_kq.so; do
               if [ -f "$d/$pkg/$f" ]; then
                 found=$((found + 1))
-                if python3 tools/check_floor_inits.py "$d/$pkg/$f"; then
-                  :
-                else
-                  fails=$((fails + 1))
+                rc=0
+                python3 tools/check_floor_inits.py "$d/$pkg/$f" || rc=$?
+                if [ "$rc" -eq 1 ]; then
+                  landmines=$((landmines + 1))
+                elif [ "$rc" -ne 0 ]; then
+                  blind=$((blind + 1))
                 fi
+              else
+                echo "note: $d/$pkg/$f not shipped by this build - skipped"
               fi
             done
           done
@@ -221,8 +232,8 @@ jobs:
             echo "::error::no floor binaries found to gate"
             exit 1
           fi
-          if [ "$fails" -gt 0 ]; then
-            echo "::error::$fails of $found floor binaries carry AVX2+ pre-main initializers"
+          if [ "$landmines" -gt 0 ] || [ "$blind" -gt 0 ]; then
+            echo "::error::gate failed: $landmines of $found floor binaries carry AVX2+ pre-main initializers, $blind blind/unreadable - see the per-binary output above"
             exit 1
           fi
 

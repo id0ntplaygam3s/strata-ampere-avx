@@ -5,21 +5,41 @@ Why: STRATA_ISA_FLOOR=avx builds keep Strata's hand-written AVX2 kernels in the
 binary, dispatched at runtime behind a CPU check (engine/cmake/backends/quant.cmake
 compiles dot_avx2.cpp / act_avx2.cpp per-file with -mavx2 -mfma -mf16c regardless
 of the floor - by design, so the kernels are available on capable CPUs).  Code
-that runs BEFORE main - the dynamic initializers, the _GLOBAL__sub_I_* functions -
-has no such dispatch: it executes unconditionally on whatever CPU starts the
-engine.  If the compiler auto-vectorizes such an initializer into AVX2+ code,
-the binary SIGILLs on the floor target (pre-AVX2 CPUs, e.g. Sandy Bridge)
-before dispatch can protect it.  This is exactly how engine 0.1.99 broke on
-h2's E5-2670: upstream 0.2.47 added the k_mxfp4_e8m0_half LUT whose loop
-constructor GCC 13 vectorized into 66 AVX2 instructions in _GLOBAL__sub_I
-(upstream's own stock builds dodge it only by being compiled with GCC 11, whose
-vectorizer leaves the loop scalar).
+that runs BEFORE main - the dynamic initializers registered in .init_array /
+.preinit_array - has no such dispatch: it executes unconditionally on whatever
+CPU starts the engine.  If the compiler auto-vectorizes such an initializer
+into AVX2+ code, the binary SIGILLs on the floor target (pre-AVX2 CPUs, e.g.
+Sandy Bridge) before dispatch can protect it.  This is exactly how engine
+0.1.99 broke on h2's E5-2670: upstream 0.2.47 added the k_mxfp4_e8m0_half LUT
+whose loop constructor GCC 13 vectorized into 66 AVX2 instructions in
+_GLOBAL__sub_I (upstream's own stock builds dodge it only by being compiled
+with GCC 11, whose vectorizer leaves the loop scalar).
 
 The fork's carried patch (fork-patches/0001-*) forces that one constructor
 scalar; this gate is the durable net for the whole bug class - any future
 upstream or compiler change that puts AVX2+ code into a pre-main initializer
 fails here, in the build job, before the image is pushed anywhere.  A gate
 failure stops the pipeline: :latest only ever moves to a gated build.
+
+How pre-main ranges are found (linked binaries, ET_EXEC/ET_DYN):
+  1. .init_array / .preinit_array entries are the ground truth - every
+     constructor the loader runs before main is registered there, whatever
+     it is named (C++ static init _GLOBAL__sub_I_*, libgcc
+     __cpu_indicator_init, CUDA __sti____cudaRegisterAll, glibc frame_dummy,
+     plain __attribute__((constructor))).  Each entry VA is resolved against
+     the symbol table to a function range; a zero-sized stub (frame_dummy
+     carries no size) is bounded by the next symbol's address.  An entry that
+     resolves to nothing is a blind spot and the gate refuses to pass (fail
+     closed).
+  2. _GLOBAL__sub_I_* symbols with a size are unioned in (belt and braces;
+     for C++ statics they are always in .init_array too).
+  A binary whose init arrays are empty and that has no such symbols has no
+  pre-main code at all - that passes cleanly (nothing can run before main).
+Relocatable .o files (ET_REL) keep the name-based scan only: their init
+array slots are relocation addends, not plain VAs.
+
+readelf column gotcha honoured here: in `readelf -sW` the Value column is
+hex but Size is DECIMAL (section headers from `readelf -SW` are hex for both).
 
 What counts as fatal on an AVX1-only CPU (the floor):
   - EVEX-encoded instructions (first byte 0x62): AVX512, always fatal, whatever
@@ -42,15 +62,18 @@ image is AVX-floor.
 Usage: check_floor_inits.py <strata-binary> [<more binaries>...]
 Works on linked executables and on relocatable .o files (section-aware).
 Exit 0 = clean; 1 = landmine(s) found (each printed with its symbol and the
-offending instructions); 2 = usage/tooling error.
+offending instructions); 2 = usage/tooling error (incl. unreadable symbol
+table - the gate never passes blind).
 """
 
 import re
+import struct
 import subprocess
 import sys
 
 INIT_PREFIX = "_GLOBAL__sub_I"
 MAX_REPORT_PER_RANGE = 10
+INIT_SECTIONS = (".init_array", ".preinit_array")
 
 # VEX float mnemonics whose 256-bit (ymm) forms are AVX1 - legal on the floor.
 # Anything else carrying ymm is treated as AVX2 (fail closed: a human reviews).
@@ -92,50 +115,159 @@ def die(msg):
     sys.exit(2)
 
 
-def init_ranges(binary):
-    """{section_name: [(start, end, sym)]} for every _GLOBAL__sub_I_* symbol.
+def read_elf_header(binary):
+    """(class64, type) from readelf -h; dies if unreadable."""
+    p = subprocess.run(["readelf", "-h", binary], capture_output=True, text=True)
+    if p.returncode != 0:
+        die(f"readelf -h {binary} failed: {p.stderr.strip()}")
+    cls64, typ = None, None
+    for line in p.stdout.splitlines():
+        if "Class:" in line:
+            cls64 = "ELF64" in line
+        elif line.startswith("  Type:") or line.strip().startswith("Type:"):
+            typ = line.split(":", 1)[1].strip()
+    if cls64 is None or typ is None:
+        die(f"{binary}: could not read ELF class/type from readelf -h")
+    if not cls64:
+        die(f"{binary}: 32-bit ELF - the gate only handles the x86-64 seed builds")
+    return True, typ
 
-    Section-aware so relocatable .o files (each section has its own address
-    space starting at 0) are handled as correctly as linked executables.
+
+def read_sections(binary):
+    """[(idx, name, type, addr, offset, size)] from readelf -SW (hex columns)."""
+    p = subprocess.run(["readelf", "-SW", binary], capture_output=True, text=True)
+    if p.returncode != 0:
+        die(f"readelf -SW {binary} failed: {p.stderr.strip()}")
+    secs = []
+    for line in p.stdout.splitlines():
+        m = re.match(r"\s*\[\s*(\d+)\]\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", line)
+        if not m:
+            continue
+        idx, name, typ, addr, off, size = m.groups()
+        try:
+            secs.append((int(idx), name, typ, int(addr, 16), int(off, 16), int(size, 16)))
+        except ValueError:
+            continue
+    return secs
+
+
+def read_symtab(binary, sec_by_idx):
+    """[(addr, size, name, secname)] for every defined FUNC symbol.
+
+    readelf -sW prints Value in hex but Size in DECIMAL - parse accordingly.
     """
     p = subprocess.run(["readelf", "-sW", binary], capture_output=True, text=True)
     if p.returncode != 0:
         die(f"readelf -sW {binary} failed: {p.stderr.strip()}")
-    # Section index -> name, so a symbol's Ndx column can be resolved.
-    sec_by_idx = {}
-    sp = subprocess.run(["readelf", "-SW", binary], capture_output=True, text=True)
-    if sp.returncode != 0:
-        die(f"readelf -SW {binary} failed: {sp.stderr.strip()}")
-    for line in sp.stdout.splitlines():
-        m = re.match(r"\s*\[\s*(\d+)\]\s+(\S+)", line)
-        if m:
-            sec_by_idx[int(m.group(1))] = m.group(2)
-    out, unsized = {}, 0
+    syms = []
     for line in p.stdout.splitlines():
         f = line.split()
         # readelf columns: Num: Value Size Type Bind Vis Ndx Name
         if len(f) < 8 or not f[0].endswith(":") or f[3] != "FUNC":
             continue
         name = f[7]
-        if not name.startswith(INIT_PREFIX):
-            continue
         ndx = f[6]
         if ndx in ("UND", "ABS", "COM"):
             continue
         try:
-            addr, size, sec = int(f[1], 16), int(f[2], 16), int(ndx)
+            addr, size, sec = int(f[1], 16), int(f[2]), int(ndx)
         except ValueError:
             continue
         secname = sec_by_idx.get(sec)
         if secname is None:
-            die(f"{binary}: initializer {name} references unknown section index {ndx}")
-        if size == 0:
-            unsized += 1  # cannot bound the scan; GCC sizes these, so this is a warning
+            die(f"{binary}: symbol {name} references unknown section index {ndx}")
+        syms.append((addr, size, name, secname))
+    return syms
+
+
+def named_init_ranges(syms):
+    """{secname: [(start, end, sym)]} for sized _GLOBAL__sub_I_* symbols.
+
+    Zero-sized ones are skipped here: GCC always sizes these, and if one ever
+    showed up unsized it would be registered in .init_array as well, where
+    the array resolution bounds it by the next symbol's address.
+    """
+    out = {}
+    for addr, size, name, secname in syms:
+        if not name.startswith(INIT_PREFIX) or size == 0:
             continue
         out.setdefault(secname, []).append((addr, addr + size, name))
     for lst in out.values():
         lst.sort()
-    return out, unsized
+    return out
+
+
+def init_array_ranges(binary, secs, syms):
+    """Resolve .init_array/.preinit_array entry VAs to function ranges.
+
+    Returns (ranges_by_sec, unresolved, n_entries).  unresolved lists
+    (section, file_offset, va) for entries no symbol covers - a blind spot.
+    For PIE/ET_EXEC the raw slot value is the target VA (the linker stores
+    the addend in place); an entry that does not resolve is reported, never
+    guessed at.
+
+    Range sources, in order: a sized symbol starting at the entry VA; a sized
+    symbol containing it (entry mid-function); a zero-sized symbol at the VA
+    (crt stubs like frame_dummy carry no size) bounded by the next defined
+    function address - exactly the boundary objdump itself draws.
+    """
+    targets = [(name, off, size) for _, name, _t, _a, off, size in secs
+               if name in INIT_SECTIONS and size > 0]
+    if not targets:
+        return {}, [], 0
+    with open(binary, "rb") as fh:
+        blob = fh.read()
+    func_addrs = sorted({a for a, _s, _n, _sn in syms})
+    out, unresolved, n = {}, [], 0
+    for sec_name, off, size in targets:
+        if size % 8:
+            die(f"{binary}: {sec_name} size {size} is not a multiple of 8 - "
+                f"cannot parse the pointer array")
+        for i in range(0, size, 8):
+            (va,) = struct.unpack("<Q", blob[off + i:off + i + 8])
+            if va == 0:
+                continue  # null slot: nothing registered there
+            n += 1
+            hit = next(((a, s, nm, sn) for a, s, nm, sn in syms
+                        if a == va and s > 0), None)
+            if hit is None:
+                hit = next(((a, s, nm, sn) for a, s, nm, sn in syms
+                            if a <= va < a + s), None)
+            if hit is None:
+                hit = next(((a, s, nm, sn) for a, s, nm, sn in syms
+                            if a == va), None)  # zero-sized stub
+                if hit is not None:
+                    a, _s, nm, sn = hit
+                    nxt = next((x for x in func_addrs if x > va), None)
+                    if nxt is None:
+                        die(f"{binary}: init-array entry 0x{va:x} ({nm}) is the "
+                            f"last symbol in the table - cannot bound its range")
+                    out.setdefault(sn, []).append((va, nxt, nm))
+                    continue
+                unresolved.append((sec_name, off + i, va))
+                continue
+            a, s, nm, sn = hit
+            start = max(a, va)  # entry mid-symbol: scan from the entry, not before
+            out.setdefault(sn, []).append((start, a + s, nm))
+    for lst in out.values():
+        # dedupe: the name-based scan and the array resolution usually agree
+        lst.sort()
+        seen, ded = [], set()
+        for r in lst:
+            if r not in ded:
+                ded.add(r)
+                seen.append(r)
+        lst[:] = seen
+    return out, unresolved, n
+
+
+def merge_ranges(a, b):
+    out = {k: list(v) for k, v in a.items()}
+    for k, v in b.items():
+        out.setdefault(k, []).extend(v)
+    for lst in out.values():
+        lst.sort()
+    return out
 
 
 def classify(mnemonic, operands):
@@ -153,13 +285,31 @@ def classify(mnemonic, operands):
 
 
 def scan(binary):
-    ranges_by_sec, unsized = init_ranges(binary)
+    """Returns None for 'no pre-main code at all', else (ranges, unsized, landmines, n_scanned)."""
+    _cls64, typ = read_elf_header(binary)
+    is_rel = typ.startswith("REL")
+    secs = read_sections(binary)
+    sec_by_idx = {idx: name for idx, name, _t, _a, _o, _s in secs}
+    syms = read_symtab(binary, sec_by_idx)
+    named = named_init_ranges(syms)
+    if is_rel:
+        # .o init-array slots are relocation addends, not plain VAs: name scan only.
+        ranges_by_sec = named
+        unresolved, n_entries = [], None
+    else:
+        arr_ranges, unresolved, n_entries = init_array_ranges(binary, secs, syms)
+        ranges_by_sec = merge_ranges(named, arr_ranges)
+    if unresolved:
+        where = ", ".join(f"{s}@0x{o:x}->0x{v:x}" for s, o, v in unresolved[:5])
+        die(f"{binary}: {len(unresolved)} init-array entr(ies) resolve to no symbol "
+            f"({where}); symbol table unreadable or non-standard init - "
+            f"the gate refuses to pass blind")
     if not ranges_by_sec:
-        die(f"{binary}: no {INIT_PREFIX}* symbols with a size found - wrong binary "
-            f"or unreadable symbol table; the gate refuses to pass blind")
-    if unsized:
-        print(f"::warning::{binary}: {unsized} initializer symbol(s) have size 0 and "
-              f"were not scanned", file=sys.stderr)
+        if not is_rel and n_entries == 0:
+            return None  # genuinely no pre-main initializers: nothing can run before main
+        die(f"{binary}: no pre-main initializers found ({INIT_PREFIX}* symbols or "
+            f"init-array entries) - wrong binary or unreadable symbol table; "
+            f"the gate refuses to pass blind")
     p = subprocess.Popen(["objdump", "-d", binary], stdout=subprocess.PIPE,
                          text=True, errors="replace")
     if p.stdout is None:
@@ -214,7 +364,7 @@ def scan(binary):
     rc = p.wait()
     if rc != 0:
         die(f"objdump -d {binary} exited {rc}")
-    return ranges_by_sec, unsized, landmines, n_scanned
+    return ranges_by_sec, landmines, n_scanned
 
 
 def main():
@@ -224,9 +374,14 @@ def main():
     bad = 0
     for b in binaries:
         try:
-            ranges_by_sec, unsized, landmines, n_scanned = scan(b)
+            result = scan(b)
         except FileNotFoundError as e:
             die(f"{e.filename} not found - install binutils (readelf/objdump)")
+        if result is None:
+            print(f"{b}: clean - no pre-main initializers at all "
+                  f"(empty init arrays, no {INIT_PREFIX}* symbols)")
+            continue
+        ranges_by_sec, landmines, n_scanned = result
         n_init = sum(len(v) for v in ranges_by_sec.values())
         if landmines:
             bad += 1
