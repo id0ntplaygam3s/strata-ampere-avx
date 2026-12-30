@@ -56,15 +56,30 @@ almirjakubaitis'; the seed image, compose and guide below are this fork's.
   `ARCHS='61;86'`); artifacts kept 14 days, nothing published from them. The shape package is
   a local build (`tools/packaging/shape_build.sh`, `SHAPE=q4_lite`).
 - Maintenance: [.github/workflows/sync-upstream.yml](.github/workflows/sync-upstream.yml)
-  — merges the newest upstream tag into main, rebuilds the floor engine + shape, pushes the
-  seed image (pinned `<app>-eng<engine>` tag + `:latest`), cuts the matching GitHub release
-  and re-points the version facts in the docs. Manual dispatch plus a weekly host-side
-  driver; `force` input rebuilds without a new tag; `tag` input picks the release.
+  — merges the newest upstream tag into main, applies the fork's carried source
+  patches ([fork-patches/](fork-patches/)), rebuilds the floor engine + shape,
+  gates the binaries (SIGILL landmine scan, seed tests, docs checks), pushes the
+  seed image (pinned `<app>-eng<engine>` tag + `:latest`), cuts the matching
+  GitHub release and re-points the version facts in the docs. An external daily
+  driver (06:30 UTC) dispatches it; the workflow's own `schedule` has never been
+  observed to fire here. `force` input rebuilds without a new tag; `tag` input
+  picks the release. Any stage failure files an `automation-failure` issue.
+- Patch convention: changes the fork needs in **upstream-owned files** live in
+  [fork-patches/](fork-patches/README.md) as numbered `.patch` files — never
+  hand-edited directly on `main` (the merge policy `-X theirs` may drop such an
+  edit silently). `tools/sync-merge.py` applies them (sorted, idempotent) after
+  every upstream merge and folds them into the merge commit; a patch that stops
+  applying fails the sync loudly. Current patch: `0001-force-scalar-init-for-
+  mxfp4-lut` — upstream 0.2.47's MXFP4 LUT constructor got auto-vectorized into
+  AVX2 by GCC 13 in the pre-main initializer (SIGILL on pre-AVX2 CPUs); the
+  pragma forces it scalar. The durable net for the whole class is the CI gate
+  `tools/check_floor_inits.py` (runs on every floor build, before anything is
+  pushed).
 - Floor/switch documentation shipped inside every tarball:
   [tools/packaging/PASCAL-OLDER-CPU.md](tools/packaging/PASCAL-OLDER-CPU.md).
-- Version facts: the published engine family is 0.1.96 ([docs/data/release.json](docs/data/release.json));
-  the engine **source tree** is 0.1.96 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
-  is what the fork's custom packages are built as. The seed image's app base (0.2.44) comes
+- Version facts: the published engine family is 0.1.99 ([docs/data/release.json](docs/data/release.json));
+  the engine **source tree** is 0.1.99 ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that
+  is what the fork's custom packages are built as. The seed image's app base (0.2.47) comes
   from the upstream image and matches this checkout's app.
 - Reference verification (docs, not re-run here; measured on this recipe's
   sm_61-only package): GTX 1080, AVX-only 8-core CPU, driver 550.142 — chat and vision

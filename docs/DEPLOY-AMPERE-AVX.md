@@ -265,18 +265,27 @@ Then point `STRATA_IMAGE` in `.env` at your tag.
 
 ## Keeping it up to date
 
-The fork trails upstream Strata on purpose (the floor build and the driver
-patch are fork-only), so an update means: merge the new upstream release,
-rebuild the engine and shape packages, rebuild the image, re-point the docs.
+The fork trails upstream Strata on purpose (the floor build, the driver
+patch and the carried source patches below are fork-only), so an update
+means: merge the new upstream release, rebuild the engine and shape
+packages, rebuild the image, re-point the docs.
 `.github/workflows/sync-upstream.yml` does all of it:
 
 1. **sync** — finds the newest upstream tag not yet merged into `main` and
-   merges it with a scripted conflict policy (`tools/sync-merge.py`), then
-   pushes. No new tag means a cheap no-op.
+   merges it with a scripted conflict policy (`tools/sync-merge.py`),
+   applies the fork's carried source patches (`fork-patches/*.patch` —
+   fixes the fork needs in upstream-owned files, e.g. the SIGILL landmine
+   in the MXFP4 LUT constructor) to the merged tree, then pushes. A patch
+   that stops applying (upstream rewrote the region) fails the run loudly
+   instead of shipping unpatched. No new tag means a cheap no-op.
 2. **build-packages** — rebuilds the engine (`STRATA_ISA_FLOOR=avx`,
-   `ARCHS='61;86'`) and the `q4_lite` shape with the same floor, patches
-   `min_driver` down to 550.142, runs the seed-image tests and the docs
-   checks, and uploads the assembled seed context.
+   `ARCHS='61;86'`) and the `q4_lite` shape with the same floor, runs the
+   SIGILL landmine gate (`tools/check_floor_inits.py`: no AVX2+ code may
+   sit in the pre-main initializers of a floor binary — that is how engine
+   0.1.99 died on a pre-AVX2 CPU), patches `min_driver` down to 550.142,
+   runs the seed-image tests and the docs checks, and uploads the
+   assembled seed context. A gate failure stops the pipeline: nothing is
+   pushed to Docker Hub and no release moves.
 3. **seed-image** — builds the image from that context and pushes the pinned
    `<app>-eng<engine>` tag plus the moving `:latest` to Docker Hub.
 4. **re-point** — rewrites the version facts in AGENTS.md, this guide, the
@@ -285,9 +294,10 @@ rebuild the engine and shape packages, rebuild the image, re-point the docs.
    just pushed, so the update is visible on GitHub as well as Docker Hub.
 
 Trigger: `workflow_dispatch` (the proven path on this fork; the workflow's
-`schedule` is best-effort) with a `tag` input to sync a specific release and a
-`force` input to rebuild and push even when there is no new tag. A weekly
-host-side driver fires it Mondays 06:30 UTC.
+`schedule` has never been observed to fire here) with a `tag` input to sync
+a specific release and a `force` input to rebuild and push even when there
+is no new tag. An external driver fires it daily 06:30 UTC (cheap when
+there is nothing to merge).
 
 The push needs the `DOCKERHUB_TOKEN` repository secret (a Docker Hub access
 token for user `id0ntplaygam3s`); without it the run fails at the push step

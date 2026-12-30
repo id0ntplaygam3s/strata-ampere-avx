@@ -28,10 +28,11 @@ def agents(t, app, eng, tag):
     t = re.sub(r"(ghcr\.io/niko1221/strata:)[0-9.]+(-cuda12)", rf"\g<1>{app}\g<2>", t)
     t = re.sub(r"(custom engine \(`)[0-9.]+(`)", rf"\g<1>{eng}\g<2>", t)
     # The version-facts bullet spans four lines -> DOTALL. Lazy .*? stops at the
-    # bullet's own "(0.2.30)." ending; the replacement drops the parens so a
-    # re-run does not match it again.
+    # bullet's own ending. The pattern matches the post-replacement form too, so
+    # every re-point refreshes the bullet; a re-run with the same facts is a
+    # no-op (the replacement is identical).
     t = sub1(t,
-             r"- Version facts: the published engine family is.*?checkout's app \([0-9.]+\)\.",
+             r"- Version facts: the published engine family is.*?matches this checkout's app\.",
              f"- Version facts: the published engine family is {eng} ([docs/data/release.json](docs/data/release.json));\n"
              f"  the engine **source tree** is {eng} ([engine/CMakeLists.txt](engine/CMakeLists.txt)) and that\n"
              f"  is what the fork's custom packages are built as. The seed image's app base ({app}) comes\n"

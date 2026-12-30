@@ -91,6 +91,13 @@ machine is one pull plus one `compose up` away from a working server.
    (Unsloth `Qwen4-35B-A3B-GGUF`, `UD-Q4_K_XL`, exact filenames and sizes),
    deployment and verification steps, and the full from-source rebuild
    path. Model files are deliberately not shipped in the image.
+5. **Carried patches + SIGILL gate:** fixes the fork needs in upstream-owned
+   files live in [`fork-patches/`](fork-patches/) and are re-applied to every
+   upstream merge by the sync pipeline (a patch that stops applying fails the
+   run loudly — nothing unpatched is ever shipped). Every floor binary is
+   scanned before anything is published: `tools/check_floor_inits.py` rejects
+   any AVX2+ code in the pre-main initializers, the exact bug class that
+   SIGILLed engine 0.1.99 on a pre-AVX2 CPU.
 
 **Provenance.** Niko1221/Strata (MIT, upstream) →
 almirjakubaitis/Strata-avx-sse4.2 (`STRATA_ISA_FLOOR` recipe) → this fork
