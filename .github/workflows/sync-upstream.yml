@@ -333,15 +333,16 @@ jobs:
         run: |
           set -eu
           TITLE="automation: sync-upstream pipeline failure"
-          gh label create automation-failure --color D93F0B \
+          # No checkout in this job, so every gh call needs an explicit repo.
+          gh label create automation-failure -R "$GITHUB_REPOSITORY" --color D93F0B \
             --description "sync-upstream pipeline failure" 2>/dev/null || true
-          EXISTING=$(gh issue list --state open --label automation-failure \
+          EXISTING=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label automation-failure \
             --json number --jq '.[0].number // empty' 2>/dev/null || true)
           if [ -n "$EXISTING" ]; then
-            gh issue comment "$EXISTING" --body "Another failure ($(date -u +%FT%TZ), event: $EVENT): $STAGES - $RUN_URL"
+            gh issue comment -R "$GITHUB_REPOSITORY" "$EXISTING" --body "Another failure ($(date -u +%FT%TZ), event: $EVENT): $STAGES - $RUN_URL"
             exit 0
           fi
-          gh issue create --title "$TITLE" --label automation-failure --body "$(cat <<EOF
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label automation-failure --body "$(cat <<EOF
           sync-upstream failed and the pipeline runs unattended, so this issue is the notice.
 
           - Run: $RUN_URL (event: $EVENT)
