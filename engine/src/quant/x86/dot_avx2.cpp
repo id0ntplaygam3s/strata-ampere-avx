@@ -1603,9 +1603,25 @@ namespace d2_ {
 
 struct Mxfp4E8m0Lut {
     float v[256];
+    // FORK (AVX floor): this constructor is a dynamic initializer - it runs before main,
+    // unconditionally, in a translation unit that quant.cmake compiles with -mavx2 -mfma
+    // even in STRATA_ISA_FLOOR=avx builds (the hand-written AVX2 kernels stay in the
+    // binary behind the runtime CPU dispatch; the floor flag only governs ggml-cpu).
+    // GCC >= 13 auto-vectorizes the fill loop into AVX2 (ymm) code, and the initializer
+    // executes before any dispatch can run -> SIGILL on pre-AVX2 CPUs (engine 0.1.99 on
+    // h2's E5-2670, Sandy Bridge; upstream's stock builds dodge it only by being built
+    // with GCC 11, whose vectorizer leaves the loop scalar).  Force the fill scalar; the
+    // kernels below keep their intrinsics.  CI gate: tools/check_floor_inits.py.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize("no-tree-vectorize")
+#endif
     Mxfp4E8m0Lut() {
         for (int i = 0; i < 256; ++i) v[i] = e8m0_to_fp32_half((uint8_t)i);
     }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
 };
 inline const Mxfp4E8m0Lut k_mxfp4_e8m0_half;
 

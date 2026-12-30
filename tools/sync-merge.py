@@ -13,9 +13,15 @@ Policy:
   - the fork's key content is verified afterwards; anything missing fails the
     job loudly for a human to resolve (the AGENTS.md fork section, the README
     "About this fork" section and its How-list items, the docs/README.md
-    hardware row, the build script's floor/SHAPE knobs).
+    hardware row, the build script's floor/SHAPE knobs);
+  - fork-patches/*.patch (the fork's fixes to upstream-owned files) are applied
+    to the merged tree and folded into the merge commit; a patch that stops
+    applying - upstream rewrote the region - fails the job loudly instead of
+    shipping unpatched (see fork-patches/README.md).
 """
 
+import glob
+import os
 import re
 import subprocess
 import sys
@@ -90,6 +96,38 @@ def splice_docs_row(text, row):
     return "\n".join(lines) + "\n"
 
 
+def apply_fork_patches(tag):
+    """Apply fork-patches/*.patch (sorted) to the merged tree.
+
+    A patch already applied is skipped (git apply --reverse --check), so
+    re-runs are safe. A patch that no longer applies means upstream rewrote
+    the patched region: fail loudly for a human to regenerate the patch -
+    never ship the engine unpatched, and never edit upstream files directly
+    on main (the -X theirs merge policy may drop such an edit silently).
+    Returns the number of patches newly applied (files staged, not committed).
+    """
+    pdir = "fork-patches"
+    if not os.path.isdir(pdir):
+        return 0
+    applied = 0
+    for p in sorted(glob.glob(os.path.join(pdir, "*.patch"))):
+        rev = subprocess.run(["git", "apply", "--reverse", "--check", p],
+                             capture_output=True, text=True)
+        if rev.returncode == 0:
+            continue  # already in the tree
+        app = subprocess.run(["git", "apply", p], capture_output=True, text=True)
+        if app.returncode != 0:
+            print(f"::error::{p} does not apply to the tree merged from {tag} - upstream "
+                  f"likely rewrote the patched region. Regenerate the patch against the new "
+                  f"upstream code (see fork-patches/README.md); the run stops here, nothing "
+                  f"is pushed.\n{app.stderr.strip()}", file=sys.stderr)
+            sys.exit(1)
+        applied += 1
+    if applied:
+        run("git", "add", "-A")
+    return applied
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("usage: sync-merge.py <tag>")
@@ -139,6 +177,18 @@ def main():
         # Fold the re-splice into the merge commit so the pushed tree is the
         # verified one (amend keeps the merge's two parents).
         run("git", "commit", "--amend", "--no-edit")
+
+    # Carry the fork's source patches onto the merged tree.
+    n_applied = apply_fork_patches(tag)
+    if n_applied:
+        if has_merge:
+            # Fold into the merge commit (amend keeps its two parents) so the
+            # pushed tree is the verified one.
+            run("git", "commit", "--amend", "--no-edit")
+        else:
+            # No merge commit (tag was already merged): a standalone commit.
+            run("git", "commit", "-m",
+                f"fork: apply {n_applied} patch(es) from fork-patches/")
 
     # The fork's key content must survive; anything else fails loudly.
     checks = [
