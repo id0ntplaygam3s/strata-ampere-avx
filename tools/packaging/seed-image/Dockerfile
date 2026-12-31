@@ -18,7 +18,7 @@
 # The app base is a build ARG so the pipeline can point it at the upstream
 # release matching the tree (ghcr.io/niko1221/strata:<app>-cuda12); the default
 # tracks the current upstream app release (the re-point job keeps it current).
-ARG BASE_IMAGE=ghcr.io/niko1221/strata:0.2.47-cuda12
+ARG BASE_IMAGE=ghcr.io/niko1221/strata:0.2.48-cuda12
 FROM ${BASE_IMAGE}
 # The base image's engine metadata describes the engine UPSTREAM baked into the
 # base (its cuda12 variant can lag the app release); this fork seeds its own
