@@ -258,8 +258,13 @@ the Dockerfile, and:
 
 ```sh
 cd tools/packaging/seed-image
-docker build -t <you>/strata-ampere-avx:<app>-eng<engine> .
+docker build -t <you>/strata-ampere-avx:<app>-eng<engine> \
+  --build-arg ENGINE_LABEL=<engine>-linux-x86_64-cuda-cuda12 .
 ```
+
+`ENGINE_LABEL` overrides the engine label inherited from the base image so
+the image's metadata describes the package it actually seeds, not the engine
+upstream baked into the base.
 
 Then point `STRATA_IMAGE` in `.env` at your tag.
 
