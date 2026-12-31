@@ -134,9 +134,18 @@ jobs:
         # to reach/parse the upstream API fails OPEN (merge proceeds): the
         # fork's own build + floor-init gates remain the hard contract, and a
         # GitHub hiccup must not turn into a failed-run email.
-        if: steps.target.outputs.synced == 'true' && inputs.tag == '' && inputs.force != 'true'
+        if: steps.target.outputs.synced == 'true'
         run: |
           set -uo pipefail
+          # Owner override: an explicit tag= input or force=true bypasses the
+          # gate. Decided here (not in the step's if:) because the `inputs`
+          # context is only reliably populated for workflow_dispatch - on
+          # schedule/push events it interpolates to empty strings.
+          if [ -n "${{ inputs.tag }}" ] || [ "${{ inputs.force }}" == "true" ]; then
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::upstream CI gate bypassed (explicit tag= or force=true input) - merge proceeds."
+            exit 0
+          fi
           API="https://api.github.com"
           REPO="repos/Niko1221/Strata"
           hdr=(-sS -H "Accept: application/vnd.github+json")
@@ -150,6 +159,7 @@ jobs:
           RUN=$(curl "${hdr[@]}" "$API/$REPO/actions/workflows/$WF/runs?event=schedule&status=completed&per_page=1" | jq -r '.workflow_runs[0].id // empty') || fail_open "runs list request failed"
           [ -n "$RUN" ] || fail_open "no completed scheduled upstream run found"
           JOBS=$(curl "${hdr[@]}" "$API/$REPO/actions/runs/$RUN/jobs?per_page=100") || fail_open "jobs request failed"
+          case "$JOBS" in *'"jobs"'*) ;; *) fail_open "jobs payload unreadable (rate-limited?)" ;; esac
           BAD=$(echo "$JOBS" | jq -r '[.jobs[]? | select(.name | test("CUDA"; "i")) | select(.conclusion == "failure")] | length')
           if [ "${BAD:-0}" -gt 0 ]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
@@ -196,7 +206,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           KEEP=" sync-upstream.yml engine-ampere-old-cpu.yml "
           pruned=0
-          for f in .github/workflows/*.yml; do
+          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
             [ -e "$f" ] || continue
             n=$(basename "$f")
             case "$KEEP" in *" $n "*) continue ;; esac
