@@ -11,7 +11,19 @@ name: sync-upstream
 #   sync         - fetch Niko1221/Strata, merge the newest un-merged tag into main
 #                  (tools/sync-merge.py: scripted conflict policy), apply the
 #                  fork's carried source patches (fork-patches/*.patch) to the
-#                  merged tree, push; compute the version facts.
+#                  merged tree, push; compute the version facts. Two guards
+#                  bracket the merge: a scoped UPSTREAM CI GATE defers the
+#                  merge (quiet no-op, never a red run) when upstream's
+#                  CUDA-family checks are red - legacy-backend red (MI50/
+#                  gfx906 etc.) does not block, and an explicit tag= input or
+#                  force=true bypasses the gate; an allowlist PRUNE deletes
+#                  the inherited upstream workflow files after every merge
+#                  (the fork runs sync-upstream.yml + the manual
+#                  engine-ampere-old-cpu.yml builder only - upstream's suite
+#                  is chronically red on targets this fork never ships and
+#                  emailed failure notices daily). sync-merge.py resolves
+#                  delete/modify conflicts in upstream's favour, so the prune
+#                  must re-run after every merge to keep them dead.
 #   build-packages - build the AVX-floor engine + q4_lite shape, gate (including
 #                  the SIGILL landmine scan tools/check_floor_inits.py - no
 #                  AVX2+ code may sit in pre-main initializers of a floor
@@ -113,9 +125,48 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           if [ -n "$TAG" ]; then echo "synced=true" >> "$GITHUB_OUTPUT"; else echo "synced=false" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Upstream CI gate (defer merge on CUDA-family red)
+        id: gate
+        # Scoped gate: only upstream's CUDA-family jobs matter to this fork's
+        # cuda12 floor image. Red on legacy HIP/Metal/SYCL targets (e.g. the
+        # MI50 gfx906 compile check) must not block syncs. An explicit tag=
+        # input or force=true bypasses the gate (owner override). Any failure
+        # to reach/parse the upstream API fails OPEN (merge proceeds): the
+        # fork's own build + floor-init gates remain the hard contract, and a
+        # GitHub hiccup must not turn into a failed-run email.
+        if: steps.target.outputs.synced == 'true' && inputs.tag == '' && inputs.force != 'true'
+        run: |
+          set -uo pipefail
+          API="https://api.github.com"
+          REPO="repos/Niko1221/Strata"
+          hdr=(-sS -H "Accept: application/vnd.github+json")
+          fail_open() {
+            echo "::warning::upstream CI gate: $1 - proceeding with the merge (fail-open; the fork's own build gates still apply)"
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          WF=$(curl "${hdr[@]}" "$API/$REPO/actions/workflows?per_page=100" | jq -r '(.workflows // [])[] | select(.path == ".github/workflows/backends.yml") | .id' | head -1) || fail_open "workflow list request failed"
+          [ -n "$WF" ] || fail_open "could not resolve upstream backends.yml workflow id"
+          RUN=$(curl "${hdr[@]}" "$API/$REPO/actions/workflows/$WF/runs?event=schedule&status=completed&per_page=1" | jq -r '.workflow_runs[0].id // empty') || fail_open "runs list request failed"
+          [ -n "$RUN" ] || fail_open "no completed scheduled upstream run found"
+          JOBS=$(curl "${hdr[@]}" "$API/$REPO/actions/runs/$RUN/jobs?per_page=100") || fail_open "jobs request failed"
+          BAD=$(echo "$JOBS" | jq -r '[.jobs[]? | select(.name | test("CUDA"; "i")) | select(.conclusion == "failure")] | length')
+          if [ "${BAD:-0}" -gt 0 ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::upstream CI gate: $BAD CUDA-family job(s) FAILED in upstream scheduled run $RUN - sync DEFERRED (merge skipped). The daily driver retries; force=true or an explicit tag= input bypasses the gate."
+            {
+              echo "### Sync deferred - upstream CUDA red"
+              echo ""
+              echo "Upstream's latest scheduled backend-checks run ($RUN) has $BAD failing CUDA-family job(s). Merge skipped per the scoped upstream-green gate (legacy-backend red such as MI50/gfx906 does NOT block). The daily driver retries automatically; \`force=true\` or an explicit \`tag=\` input bypasses the gate."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "blocked=false" >> "$GITHUB_OUTPUT"
+          echo "upstream CI gate: CUDA-family jobs green in scheduled run $RUN - merge may proceed"
+
       - name: Merge the tag (scripted conflict policy)
         id: merge
-        if: steps.target.outputs.synced == 'true'
+        if: steps.target.outputs.synced == 'true' && steps.gate.outputs.blocked != 'true'
         run: |
           set -eu
           git config user.name "github-actions[bot]"
@@ -128,8 +179,39 @@ jobs:
           # tag is a no-op: no push, but the build still runs for that version).
           if [ "$BEFORE" != "$AFTER" ]; then echo "merged=true" >> "$GITHUB_OUTPUT"; else echo "merged=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Push merged main
-        if: steps.merge.outputs.merged == 'true'
+      - name: Prune non-allowlisted workflow files
+        id: prune
+        # The fork runs ONE pipeline workflow (sync-upstream.yml) plus the
+        # manual, dispatch-only engine-ampere-old-cpu.yml builder. The other
+        # workflow files are upstream's CI suite: chronically red on targets
+        # this fork never ships (legacy HIP/Metal/SYCL backends), plus bots
+        # and release flows the fork does not use - every run emailed failure
+        # notices. sync-merge.py resolves delete/modify conflicts in
+        # upstream's favour, so a merge touching a pruned file resurrects it;
+        # this step re-prunes after every merge (and on no-op days, in case
+        # anything drifted).
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          KEEP=" sync-upstream.yml engine-ampere-old-cpu.yml "
+          pruned=0
+          for f in .github/workflows/*.yml; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f")
+            case "$KEEP" in *" $n "*) continue ;; esac
+            git rm -q "$f"
+            pruned=1
+          done
+          if [ "$pruned" -eq 0 ]; then
+            echo "pruned=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -q -m "ci: prune inherited upstream workflow files (fork allowlist: sync-upstream, engine-ampere-old-cpu)"
+          echo "pruned=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push main
+        if: steps.merge.outputs.merged == 'true' || steps.prune.outputs.pruned == 'true'
         env:
           SYNC_PAT: ${{ secrets.SYNC_PAT }}
         run: |
