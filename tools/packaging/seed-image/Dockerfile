@@ -20,6 +20,15 @@
 # tracks the current upstream app release (the re-point job keeps it current).
 ARG BASE_IMAGE=ghcr.io/niko1221/strata:0.2.47-cuda12
 FROM ${BASE_IMAGE}
+# The base image's engine metadata describes the engine UPSTREAM baked into the
+# base (its cuda12 variant can lag the app release); this fork seeds its own
+# AVX-floor package into it, so override the inherited label/env with the
+# package that actually ships. The pipeline passes the package name
+# (<engine>-linux-x86_64-cuda-cuda12); a hand rebuild should pass
+# --build-arg ENGINE_LABEL=<pkg-name> too, or the label stays empty.
+ARG ENGINE_LABEL=
+ENV STRATA_IMAGE_ENGINE_LABEL=${ENGINE_LABEL}
+LABEL com.strata.engine=${ENGINE_LABEL}
 COPY components/ /opt/strata-seed/
 COPY seed-and-exec.sh /opt/strata/seed-and-exec.sh
 RUN chmod +x /opt/strata/seed-and-exec.sh

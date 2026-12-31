@@ -1,0 +1,36 @@
+diff --git a/tools/check_links.py b/tools/check_links.py
+index dfd0a8bee..9f0b00260 100644
+--- a/tools/check_links.py
++++ b/tools/check_links.py
+@@ -25,6 +25,22 @@ REFDEF = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)")
+ HTML_ATTR = re.compile(r"""\b(?:href|src)\s*=\s*["']([^"']+)["']""", re.I)
+ SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+ 
++# The fork's sync pipeline (.github/workflows/sync-upstream.yml, step "Prune
++# non-allowlisted workflow files") deletes every workflow file except the
++# allowlisted ones.  Docs inherited from upstream legitimately link to those
++# pruned files - they resolve in the upstream repo this fork's docs describe -
++# so a missing workflow outside the fork's allowlist is expected, not a broken
++# link.  Only files DIRECTLY under .github/workflows/ are covered: the prune
++# keeps subdirectories (scripts/ etc.), so links into those stay checked.
++FORK_WORKFLOWS = {"sync-upstream.yml", "engine-ampere-old-cpu.yml"}
++
++
++def pruned_workflow(dest):
++    """True when dest is a workflow file the fork's sync prunes from the tree."""
++    parts = os.path.relpath(dest, ROOT).split(os.sep)
++    return (len(parts) == 3 and parts[0] == ".github"
++            and parts[1] == "workflows" and parts[2] not in FORK_WORKFLOWS)
++
+ 
+ def strip_code(text, inline=True):
+     out, fence = [], None
+@@ -115,6 +131,8 @@ def check_page(page, want_anchors=False):
+         if dest is None:
+             continue
+         if not os.path.exists(dest):
++            if pruned_workflow(dest):
++                continue  # a workflow the fork's sync prunes: expected to be absent
+             problems.append((page, n, t, "missing file"))
+         elif want_anchors and frag and dest.endswith(".md") and os.path.isfile(dest):
+             if frag.lower() not in {a.lower() for a in anchors(dest)} and not re.match(r"^L\d+", frag):
