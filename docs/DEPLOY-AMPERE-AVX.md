@@ -70,9 +70,9 @@ fresh machine.
 
 | | |
 | --- | --- |
-| Image | `id0ntplaygam3s/strata-ampere-avx:0.2.48-eng0.1.100` (Docker Hub, public) |
-| Base | `ghcr.io/niko1221/strata:0.2.48-cuda12` (app 0.2.48) |
-| Seeded packages | engine `0.1.100-linux-x86_64-cuda-cuda12` (AVX floor, `sm_61` + `sm_86`) + shape `q4_lite` (~1.4 GB), `min_driver` patched to 550.142 |
+| Image | `id0ntplaygam3s/strata-ampere-avx:0.2.49-eng0.1.101` (Docker Hub, public) |
+| Base | `ghcr.io/niko1221/strata:0.2.49-cuda12` (app 0.2.49) |
+| Seeded packages | engine `0.1.101-linux-x86_64-cuda-cuda12` (AVX floor, `sm_61` + `sm_86`) + shape `q4_lite` (~1.4 GB), `min_driver` patched to 550.142 |
 | Size | ~9.1 GB on disk (base layers + ~2.1 GB of seed) |
 
 The tag pins the **app + engine pair** on purpose: the seed packages are built
@@ -126,7 +126,7 @@ change `MODEL` in `.env` to match what you downloaded.
 
 ```sh
 # 1. the image
-docker pull id0ntplaygam3s/strata-ampere-avx:0.2.48-eng0.1.100
+docker pull id0ntplaygam3s/strata-ampere-avx:0.2.49-eng0.1.101
 
 # 2. this repo's compose + env, next to each other
 cp tools/docker/compose/docker-compose.ampere-avx.yml .
